@@ -72,7 +72,9 @@ export function printReceiptElement(receipt: PaymentReceiptResult) {
     : (isBounced ? '✖ धनादेश परत (BOUNCED)' : '✔ शुल्क प्राप्त');
 
   const channelText = isOffline ? 'नागरी सुविधा केंद्र (CFC काऊंटर)' : 'ऑनलाइन नागरिक पोर्टल';
-  const paymentModeText = isOffline ? 'रोख (Cash)' : (receipt.paymentMode || 'ऑनलाइन / UPI');
+  // Counter payments are not necessarily cash. The API returns the mode that
+  // was recorded against the transaction (Cheque, DD, POS, Challan, etc.).
+  const paymentModeText = receipt.paymentMode?.trim() || (isOffline ? 'रोख (Cash)' : 'ऑनलाइन / UPI');
   const amountFormatted = Number(receipt.amount || 0).toFixed(2);
   const baseAmountFormatted = Number(receipt.baseAmount || receipt.amount || 0).toFixed(2);
   const lateFeeFormatted = Number(receipt.lateFeeAmount || 0).toFixed(2);
@@ -600,7 +602,9 @@ export const RTSPaymentReceipt: React.FC<RTSPaymentReceiptProps> = ({
     Boolean(receipt.counterOfficerName);
 
   const channelText = isOffline ? 'नागरी सुविधा केंद्र (CFC काऊंटर)' : 'ऑनलाइन नागरिक पोर्टल';
-  const paymentModeText = isOffline ? 'रोख (Cash)' : (receipt.paymentMode || 'ऑनलाइन / UPI');
+  // Keep the on-screen receipt aligned with the printable receipt and the
+  // actual PaymentModeId saved for the counter transaction.
+  const paymentModeText = receipt.paymentMode?.trim() || (isOffline ? 'रोख (Cash)' : 'ऑनलाइन / UPI');
   const amountFormatted = Number(receipt.amount || 0).toFixed(2);
   const baseAmountFormatted = Number(receipt.baseAmount || receipt.amount || 0).toFixed(2);
   const lateFeeFormatted = Number(receipt.lateFeeAmount || 0).toFixed(2);

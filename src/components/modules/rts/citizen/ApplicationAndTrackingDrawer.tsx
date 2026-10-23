@@ -21,6 +21,7 @@ import { Button, Drawer, Input } from "@/components/common";
 import {
   getApplicationDetailAction,
   getCitizenIssuedCertificateAvailabilityAction,
+  getRtsServicePaymentTimingAction,
   type RtsApplicationDetailData,
 } from "@/app/[locale]/rts/dashboard/rts-applications/actions";
 import {
@@ -216,6 +217,7 @@ export default function ApplicationAndTrackingDrawer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>("");
   const [paymentInfo, setPaymentInfo] = useState<PaymentStatusResult | null>(null);
+  const [isPaymentAfterApproval, setIsPaymentAfterApproval] = useState<boolean | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showCertificateModal, setShowCertificateModal] = useState(false);
   const [certificateAvailability, setCertificateAvailability] =
@@ -240,6 +242,9 @@ export default function ApplicationAndTrackingDrawer({
     certificateAvailabilityApplicationNo?.trim().toLowerCase() === selectedApplicationNo?.trim().toLowerCase()
       ? certificateAvailability
       : null;
+  const canOpenPayment =
+    isPaymentAfterApproval === false ||
+    (isPaymentAfterApproval === true && isSelectedApplicationApproved);
   const [appealInfo, setAppealInfo] = useState<{
     hasAppeal: boolean;
     appealNo?: string | null;
@@ -378,6 +383,30 @@ export default function ApplicationAndTrackingDrawer({
     };
   }, [certificateAvailabilityRetry, selectedApplicationNo, shouldCheckCertificateAvailability]);
 
+  useEffect(() => {
+    const serviceId = Number(detail?.serviceId);
+    if (!selectedApplicationNo || !Number.isInteger(serviceId) || serviceId <= 0) {
+      setIsPaymentAfterApproval(null);
+      return;
+    }
+
+    let cancelled = false;
+    setIsPaymentAfterApproval(null);
+
+    const loadPaymentTiming = async () => {
+      const response = await getRtsServicePaymentTimingAction(serviceId);
+      if (!cancelled) {
+        // If service configuration cannot be verified, do not expose an early payment action.
+        setIsPaymentAfterApproval(response.success ? response.isPaymentAfterApproval === true : null);
+      }
+    };
+
+    void loadPaymentTiming();
+    return () => {
+      cancelled = true;
+    };
+  }, [detail?.serviceId, selectedApplicationNo]);
+
   const searchApplications = async () => {
     const normalizedSearchValue = searchValue.trim();
     if (!normalizedSearchValue) {
@@ -389,6 +418,7 @@ export default function ApplicationAndTrackingDrawer({
     setSelectedApplication(null);
     setDetail(null);
     setPaymentInfo(null);
+    setIsPaymentAfterApproval(null);
     setError("");
     setLoading(true);
 
@@ -426,6 +456,8 @@ export default function ApplicationAndTrackingDrawer({
     setSelectedApplication(application);
     setDetail(null);
     setPaymentInfo(null);
+    setIsPaymentAfterApproval(null);
+    setShowPaymentModal(false);
     setShowCertificateModal(false);
     setAppealInfo(null);
     setError("");
@@ -708,7 +740,7 @@ export default function ApplicationAndTrackingDrawer({
                         <Receipt className="w-3.5 h-3.5" />
                         View Receipt / पावती
                       </button>
-                    ) : (
+                    ) : canOpenPayment ? (
                       <button
                         type="button"
                         onClick={() => setShowPaymentModal(true)}
@@ -717,7 +749,7 @@ export default function ApplicationAndTrackingDrawer({
                         <CreditCard className="w-3.5 h-3.5" />
                         Pay Now / शुल्क भरा
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -995,7 +1027,7 @@ export default function ApplicationAndTrackingDrawer({
         </div>
       </div>
 
-      {showPaymentModal && selectedApplication && paymentInfo?.isFeeRequired === true && Number(paymentInfo.requiredFee) > 0 && (
+      {showPaymentModal && canOpenPayment && selectedApplication && paymentInfo?.isFeeRequired === true && Number(paymentInfo.requiredFee) > 0 && (
         <PaymentCheckoutModal
           applicationId={parseInt(selectedApplication.applicationNo.replace(/\D/g, ''), 10)}
           applicationNo={selectedApplication.applicationNo}
