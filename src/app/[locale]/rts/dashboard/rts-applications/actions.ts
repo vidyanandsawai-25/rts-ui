@@ -30,7 +30,10 @@ import {
 } from '@/lib/utils/rts/approval-officer-access';
 import { getUsernameFromCookieStore } from '@/lib/utils/cookie';
 import { getPaymentStatus, type PaymentStatusResult } from '@/lib/api/rts/rtspayment.service';
-import type { RTSCertificateType } from '@/types/rts/certificate.types';
+import type {
+  RTSCertificateType,
+  RTSIssuedCertificateAvailability,
+} from '@/types/rts/certificate.types';
 import type {
   RtsApplicationApprovalStage,
   RtsApplicationApprovalActionPayload,
@@ -2625,6 +2628,29 @@ export async function getIssuedCertificateAction(applicationNo: string) {
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Certificate not found',
+    };
+  }
+}
+
+/**
+ * Checks certificate issuance for the citizen drawer without reducing a 404
+ * (not issued) to the same result as an API/authentication failure.
+ */
+export async function getCitizenIssuedCertificateAvailabilityAction(
+  applicationNo: string
+): Promise<RTSIssuedCertificateAvailability> {
+  if (!applicationNo?.trim()) {
+    return { status: 'unavailable', error: 'Application number is required.' };
+  }
+
+  try {
+    const { getIssuedCertificateAvailabilityByApplicationNo } =
+      await import('@/lib/api/rts/rtscertificate.service');
+    return await getIssuedCertificateAvailabilityByApplicationNo(applicationNo);
+  } catch (error) {
+    return {
+      status: 'unavailable',
+      error: error instanceof Error ? error.message : 'Unable to check certificate availability.',
     };
   }
 }

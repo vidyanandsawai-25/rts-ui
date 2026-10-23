@@ -154,6 +154,16 @@ export interface RTSIssuedCertificate {
   departmentCollectionNotice?: string;
 }
 
+/**
+ * Result of checking whether an application has an issued certificate record.
+ * A missing certificate is intentionally distinct from an unavailable API so
+ * citizen-facing callers never present a view action based on stale metadata.
+ */
+export type RTSIssuedCertificateAvailability =
+  | { status: "issued"; certificate: RTSIssuedCertificate }
+  | { status: "not-issued" }
+  | { status: "unavailable"; error?: string };
+
 export interface CertificateVerificationResponse {
   isValid: boolean;
   message?: string;

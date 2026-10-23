@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import {
   getApplicationDetailAction,
+  getCitizenIssuedCertificateAvailabilityAction,
   getRtsServicePaymentTimingAction,
   type RtsApplicationDetailData,
 } from "@/app/[locale]/rts/dashboard/rts-applications/actions";
@@ -30,6 +31,7 @@ import {
 } from "@/app/[locale]/service/payment/actions";
 import type { PaymentReceiptResult, PaymentStatusResult } from "@/lib/api/rts/rtspayment.service";
 import type { Language } from "@/types/language.type";
+import type { RTSIssuedCertificateAvailability } from "@/types/rts/certificate.types";
 import type { RtsMisDashboardUserApplicationItem } from "@/types/rts/rtscitizendashboard.types";
 
 type RtsCitizenViewDetailsDrawerProps = {
@@ -93,6 +95,11 @@ export default function RtsCitizenViewDetailsDrawer({
   const [receiptModalData, setReceiptModalData] = useState<PaymentReceiptResult | null>(null);
   const [isReceiptLoading, setIsReceiptLoading] = useState(false);
   const [isPrintCertModalOpen, setIsPrintCertModalOpen] = useState(false);
+  const [certificateAvailability, setCertificateAvailability] =
+    useState<RTSIssuedCertificateAvailability | null>(null);
+  const [certificateAvailabilityApplicationNo, setCertificateAvailabilityApplicationNo] =
+    useState<string | null>(null);
+  const [certificateAvailabilityRetry, setCertificateAvailabilityRetry] = useState(0);
   const [viewingDoc, setViewingDoc] = useState<{
     fileUrl: string;
     downloadUrl: string;
@@ -100,6 +107,35 @@ export default function RtsCitizenViewDetailsDrawer({
     label: string;
   } | null>(null);
   const applicationNumber = application?.applicationNo;
+  const resolvedDetail = detailData ?? detail;
+  const normalizedStatus = application ? normalizeStatus(application.status) : "pending";
+  const appServiceName = (application?.serviceName || "").trim().toLowerCase();
+  const appServiceNameLocal = (application?.serviceNameLocal || "").trim().toLowerCase();
+  const matchedService = departments
+    ?.flatMap((d: any) => d.services || [])
+    .find((s: any) => {
+      if (resolvedDetail?.serviceId && String(s.id) === String(resolvedDetail.serviceId)) return true;
+      const sEn = (typeof s.name === "object" ? s.name?.en : typeof s.name === "string" ? s.name : "").trim().toLowerCase();
+      const sMr = (typeof s.name === "object" ? s.name?.mr : "").trim().toLowerCase();
+      const sLocal = (typeof (s as any).serviceNameLocal === "string" ? (s as any).serviceNameLocal : "").trim().toLowerCase();
+      if (sEn && (sEn === appServiceName || appServiceName.includes(sEn) || sEn.includes(appServiceName))) return true;
+      if (sMr && (sMr === appServiceName || sMr === appServiceNameLocal || appServiceNameLocal.includes(sMr) || sMr.includes(appServiceNameLocal))) return true;
+      if (sLocal && (sLocal === appServiceName || sLocal === appServiceNameLocal)) return true;
+      return false;
+    });
+  const isCertRequired = matchedService
+    ? (matchedService.isCertificateRequired === true && matchedService.certificateType !== 0)
+    : (resolvedDetail?.isCertificateRequired === true && resolvedDetail?.certificateType !== 0);
+  const certType = isCertRequired
+    ? (matchedService?.certificateType ?? resolvedDetail?.certificateType ?? 1)
+    : 0;
+  const shouldCheckCertificateAvailability = Boolean(
+    applicationNumber && normalizedStatus === "approved" && isCertRequired && certType !== 0
+  );
+  const certificateAvailabilityForApplication =
+    certificateAvailabilityApplicationNo?.trim().toLowerCase() === applicationNumber?.trim().toLowerCase()
+      ? certificateAvailability
+      : null;
 
   const handleDocumentDownload = async (document: { guid: string; label: string }) => {
     try {
@@ -222,43 +258,40 @@ export default function RtsCitizenViewDetailsDrawer({
     };
   }, [applicationNumber, detail?.applicationNo, detail?.serviceId, detailData?.serviceId]);
 
+  useEffect(() => {
+    if (!applicationNumber || !shouldCheckCertificateAvailability) {
+      setCertificateAvailability(null);
+      setCertificateAvailabilityApplicationNo(null);
+      return;
+    }
+
+    let cancelled = false;
+    setCertificateAvailability(null);
+    setCertificateAvailabilityApplicationNo(null);
+
+    const loadCertificateAvailability = async () => {
+      const result = await getCitizenIssuedCertificateAvailabilityAction(applicationNumber);
+      if (!cancelled) {
+        setCertificateAvailability(result);
+        setCertificateAvailabilityApplicationNo(applicationNumber);
+      }
+    };
+
+    void loadCertificateAvailability();
+    return () => {
+      cancelled = true;
+    };
+  }, [applicationNumber, certificateAvailabilityRetry, shouldCheckCertificateAvailability]);
+
   if (!application) return null;
 
-  const resolvedDetail = detailData ?? detail;
   const resolvedPaymentStatus = paymentStatus?.applicationNo.trim().toLowerCase() === applicationNumber?.trim().toLowerCase()
       ? paymentStatus
       : paymentStatusData ?? null;
   const isLoadingDetails = detailData ? false : loading;
-  const normalizedStatus = normalizeStatus(application.status);
   const canOpenPayment =
     isPaymentAfterApproval === false ||
     (isPaymentAfterApproval === true && normalizedStatus === "approved");
-  const appServiceName = (application?.serviceName || "").trim().toLowerCase();
-  const appServiceNameLocal = (application?.serviceNameLocal || "").trim().toLowerCase();
-  const matchedService = departments
-    ?.flatMap((d: any) => d.services || [])
-    .find((s: any) => {
-      if (resolvedDetail?.serviceId && String(s.id) === String(resolvedDetail.serviceId)) return true;
-      const sEn = (typeof s.name === "object" ? s.name?.en : typeof s.name === "string" ? s.name : "").trim().toLowerCase();
-      const sMr = (typeof s.name === "object" ? s.name?.mr : "").trim().toLowerCase();
-      const sLocal = (typeof (s as any).serviceNameLocal === "string" ? (s as any).serviceNameLocal : "").trim().toLowerCase();
-      if (sEn && (sEn === appServiceName || appServiceName.includes(sEn) || sEn.includes(appServiceName))) return true;
-      if (sMr && (sMr === appServiceName || sMr === appServiceNameLocal || appServiceNameLocal.includes(sMr) || sMr.includes(appServiceNameLocal))) return true;
-      if (sLocal && (sLocal === appServiceName || sLocal === appServiceNameLocal)) return true;
-      return false;
-    });
-
-  // Dynamic Certificate Resolution purely from DB ServiceMaster configuration:
-  // IsCertificateRequired = false OR CertificateType = 0 (None) -> No Certificate
-  // IsCertificateRequired = true AND CertificateType = 2 (Manual) -> Departmental physical certificate notice
-  // IsCertificateRequired = true AND CertificateType = 1 (Digital) -> Dynamic DSC system certificate
-  const isCertRequired = matchedService
-    ? (matchedService.isCertificateRequired === true && matchedService.certificateType !== 0)
-    : (resolvedDetail?.isCertificateRequired === true && resolvedDetail?.certificateType !== 0);
-
-  const certType = isCertRequired
-    ? (matchedService?.certificateType ?? resolvedDetail?.certificateType ?? 1)
-    : 0;
 
   const isRevertedToCitizen = resolvedDetail?.isRevertedToCitizen === true;
   const currentApprovalStage = resolvedDetail?.approvalStages?.find(
@@ -540,7 +573,50 @@ export default function RtsCitizenViewDetailsDrawer({
               </section>
             )}
 
-            {normalizedStatus === "approved" && isCertRequired && certType === 1 && (
+            {shouldCheckCertificateAvailability && certificateAvailabilityForApplication?.status === "not-issued" && (
+              <section className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50 p-4 shadow-sm">
+                <div className="flex items-start gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
+                    <Clock className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-extrabold text-amber-950">
+                      {t("certificateNotIssued")}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium text-amber-800">
+                      {t("certificateNotIssuedDescription")}
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {shouldCheckCertificateAvailability && certificateAvailabilityForApplication?.status === "unavailable" && (
+              <section className="rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 via-white to-rose-50/50 p-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white shadow-xs">
+                      <AlertTriangle className="h-4 w-4" />
+                    </div>
+                    <p className="pt-1 text-xs font-medium text-rose-900">
+                      {t("certificateStatusUnavailable")}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="secondary"
+                    icon={RotateCcw}
+                    onClick={() => setCertificateAvailabilityRetry((value) => value + 1)}
+                    className="shrink-0 rounded-lg text-xs font-bold"
+                  >
+                    {t("retryCertificateStatus")}
+                  </Button>
+                </div>
+              </section>
+            )}
+
+            {normalizedStatus === "approved" && isCertRequired && certType === 1 && certificateAvailabilityForApplication?.status === "issued" && (
               <section className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4 shadow-sm space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
@@ -574,7 +650,7 @@ export default function RtsCitizenViewDetailsDrawer({
               </section>
             )}
 
-            {normalizedStatus === "approved" && isCertRequired && certType === 2 && (
+            {normalizedStatus === "approved" && isCertRequired && certType === 2 && certificateAvailabilityForApplication?.status === "issued" && (
               <section className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4 shadow-sm space-y-2.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">

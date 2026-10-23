@@ -20,6 +20,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Button, Drawer, Input } from "@/components/common";
 import {
   getApplicationDetailAction,
+  getCitizenIssuedCertificateAvailabilityAction,
   type RtsApplicationDetailData,
 } from "@/app/[locale]/rts/dashboard/rts-applications/actions";
 import {
@@ -38,6 +39,7 @@ import CitizenAppealModal from "./CitizenAppealModal";
 import type { PaymentReceiptResult, PaymentStatusResult } from "@/lib/api/rts/rtspayment.service";
 import type { RtsApplicationApprovalStage } from "@/types/rts/application-approval.types";
 import type { RtsMisDashboardUserApplicationItem } from "@/types/rts/rtscitizendashboard.types";
+import type { RTSIssuedCertificateAvailability } from "@/types/rts/certificate.types";
 import { CreditCard, Receipt, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -215,9 +217,28 @@ export default function ApplicationAndTrackingDrawer({
   const [paymentInfo, setPaymentInfo] = useState<PaymentStatusResult | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showCertificateModal, setShowCertificateModal] = useState(false);
+  const [certificateAvailability, setCertificateAvailability] =
+    useState<RTSIssuedCertificateAvailability | null>(null);
+  const [certificateAvailabilityApplicationNo, setCertificateAvailabilityApplicationNo] =
+    useState<string | null>(null);
+  const [certificateAvailabilityRetry, setCertificateAvailabilityRetry] = useState(0);
   const [showAppealModal, setShowAppealModal] = useState(false);
   const [isOpeningResubmit, setIsOpeningResubmit] = useState(false);
   const [receiptModalData, setReceiptModalData] = useState<PaymentReceiptResult | null>(null);
+  const selectedApplicationNo = selectedApplication?.applicationNo;
+  const isSelectedApplicationApproved = [selectedApplication?.status, detail?.applicationStatus].some(
+    (status) => status?.trim().toLowerCase() === "approved"
+  );
+  const shouldCheckCertificateAvailability = Boolean(
+    selectedApplicationNo &&
+      isSelectedApplicationApproved &&
+      detail?.isCertificateRequired === true &&
+      detail?.certificateType !== 0
+  );
+  const certificateAvailabilityForApplication =
+    certificateAvailabilityApplicationNo?.trim().toLowerCase() === selectedApplicationNo?.trim().toLowerCase()
+      ? certificateAvailability
+      : null;
   const getSearchErrorMessage = useCallback(
     (result?: { reason?: 'not-found' | 'failed' } | null) =>
       result?.reason === 'failed'
@@ -325,6 +346,31 @@ export default function ApplicationAndTrackingDrawer({
     }
   }, [open, initialSearchValue, initialReceiptValue, getSearchErrorMessage, t]);
 
+  useEffect(() => {
+    if (!selectedApplicationNo || !shouldCheckCertificateAvailability) {
+      setCertificateAvailability(null);
+      setCertificateAvailabilityApplicationNo(null);
+      return;
+    }
+
+    let cancelled = false;
+    setCertificateAvailability(null);
+    setCertificateAvailabilityApplicationNo(null);
+
+    const loadCertificateAvailability = async () => {
+      const result = await getCitizenIssuedCertificateAvailabilityAction(selectedApplicationNo);
+      if (!cancelled) {
+        setCertificateAvailability(result);
+        setCertificateAvailabilityApplicationNo(selectedApplicationNo);
+      }
+    };
+
+    void loadCertificateAvailability();
+    return () => {
+      cancelled = true;
+    };
+  }, [certificateAvailabilityRetry, selectedApplicationNo, shouldCheckCertificateAvailability]);
+
   const searchApplications = async () => {
     const normalizedSearchValue = searchValue.trim();
     if (!normalizedSearchValue) {
@@ -373,6 +419,7 @@ export default function ApplicationAndTrackingDrawer({
     setSelectedApplication(application);
     setDetail(null);
     setPaymentInfo(null);
+    setShowCertificateModal(false);
     setError("");
     setLoading(true);
 
@@ -652,7 +699,7 @@ export default function ApplicationAndTrackingDrawer({
                 ) : null}
 
                 {/* Issued Official Certificate Banner if Approved */}
-                {((selectedApplication.status && selectedApplication.status.toLowerCase() === 'approved') || (detail?.applicationStatus && detail.applicationStatus.toLowerCase() === 'approved')) && (
+                {isSelectedApplicationApproved && (
                   detail?.isCertificateRequired !== true || detail?.certificateType === 0 ? (
                     <div className="mt-3.5 rounded-xl bg-emerald-50 border border-emerald-200 shadow-sm p-3.5 flex items-center gap-3">
                       <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
@@ -667,7 +714,42 @@ export default function ApplicationAndTrackingDrawer({
                         </div>
                       </div>
                     </div>
-                  ) : detail?.certificateType === 2 ? (
+                  ) : certificateAvailabilityForApplication?.status === 'not-issued' ? (
+                    <div className="mt-3.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 shadow-sm">
+                      <div className="flex items-start gap-2.5">
+                        <div className="shrink-0 rounded-lg bg-amber-100 p-2 text-amber-700">
+                          <Clock3 className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <div className="text-xs font-bold text-amber-950">
+                            {tDashboard("certificateNotIssued")}
+                          </div>
+                          <div className="mt-0.5 text-[11px] font-medium text-amber-800">
+                            {tDashboard("certificateNotIssuedDescription")}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : certificateAvailabilityForApplication?.status === 'unavailable' ? (
+                    <div className="mt-3.5 flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-start gap-2.5">
+                        <div className="shrink-0 rounded-lg bg-rose-100 p-2 text-rose-700">
+                          <AlertTriangle className="h-5 w-5" />
+                        </div>
+                        <div className="pt-1 text-xs font-medium text-rose-900">
+                          {tDashboard("certificateStatusUnavailable")}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCertificateAvailabilityRetry((value) => value + 1)}
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-800 transition hover:bg-rose-100"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        {tDashboard("retryCertificateStatus")}
+                      </button>
+                    </div>
+                  ) : detail?.certificateType === 2 && certificateAvailabilityForApplication?.status === 'issued' ? (
                     <div className="mt-3.5 rounded-xl bg-emerald-50 border border-emerald-200 shadow-sm p-3.5 space-y-2">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5">
@@ -702,7 +784,7 @@ export default function ApplicationAndTrackingDrawer({
                         </span>
                       </div>
                     </div>
-                  ) : (
+                  ) : certificateAvailabilityForApplication?.status === 'issued' ? (
                     <div className="mt-3.5 rounded-xl bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 shadow-sm p-3.5 space-y-2.5">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5">
@@ -729,7 +811,7 @@ export default function ApplicationAndTrackingDrawer({
                         </button>
                       </div>
                     </div>
-                  )
+                  ) : null
                 )}
                 {/* Reverted / Correction Required Alert Banner */}
                 {((selectedApplication.status && (selectedApplication.status.toLowerCase().includes('revert') || selectedApplication.status.toLowerCase().includes('return'))) || (detail?.applicationStatus && (detail.applicationStatus.toLowerCase().includes('revert') || detail.applicationStatus.toLowerCase().includes('return')))) && (
@@ -878,7 +960,7 @@ export default function ApplicationAndTrackingDrawer({
         />
       )}
 
-      {showCertificateModal && selectedApplication && (
+      {showCertificateModal && selectedApplication && certificateAvailabilityForApplication?.status === 'issued' && (
         <PrintableCertificateModal
           isOpen={showCertificateModal}
           onClose={() => setShowCertificateModal(false)}

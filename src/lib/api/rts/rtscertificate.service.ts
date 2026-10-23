@@ -12,6 +12,7 @@ import type {
   RTSCertificateTemplate,
   RTSCertificateLibraryTemplate,
   RTSIssuedCertificate,
+  RTSIssuedCertificateAvailability,
   UpdateRTSCertificateTemplateInput,
   UpdateRTSCertificateLibraryTemplateInput,
   DigitalSignatureMetadata,
@@ -168,14 +169,53 @@ export async function issueCertificate(
   return extractItems<RTSIssuedCertificate>(response.data);
 }
 
+export async function getIssuedCertificateAvailabilityByApplicationNo(
+  applicationNo: string
+): Promise<RTSIssuedCertificateAvailability> {
+  const normalizedApplicationNo = applicationNo.trim();
+  if (!normalizedApplicationNo) {
+    return { status: "unavailable", error: "Application number is required." };
+  }
+
+  try {
+    const response = await apiClient.get<unknown>(
+      `/rts-certificate/by-application/${encodeURIComponent(normalizedApplicationNo)}`,
+      { cache: "no-store" },
+      false
+    );
+
+    if (response.success && response.data) {
+      return {
+        status: "issued",
+        certificate: extractItems<RTSIssuedCertificate>(response.data),
+      };
+    }
+
+    if (response.statusCode === 404) {
+      return { status: "not-issued" };
+    }
+
+    return {
+      status: "unavailable",
+      error: response.error || "Unable to check certificate availability.",
+    };
+  } catch (error) {
+    return {
+      status: "unavailable",
+      error: error instanceof Error ? error.message : "Unable to check certificate availability.",
+    };
+  }
+}
+
+/**
+ * Legacy convenience helper retained for existing callers that only need the
+ * issued record. New citizen-facing code should use the availability result.
+ */
 export async function getIssuedCertificateByApplicationNo(
   applicationNo: string
 ): Promise<RTSIssuedCertificate | null> {
-  const response = await apiClient.get<unknown>(`/rts-certificate/by-application/${encodeURIComponent(applicationNo)}`, {
-    cache: "no-store",
-  }, false);
-
-  return response.success && response.data ? extractItems<RTSIssuedCertificate>(response.data) : null;
+  const availability = await getIssuedCertificateAvailabilityByApplicationNo(applicationNo);
+  return availability.status === "issued" ? availability.certificate : null;
 }
 
 export async function getIssuedCertificateByGuid(
