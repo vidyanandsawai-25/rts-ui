@@ -2,9 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import { IndianRupee, Receipt, AlertCircle, CreditCard, Lock } from 'lucide-react';
-import { Modal, Button, Input, TextArea, Label } from '@/components/common';
-import { recordOfflinePaymentAction, getBanksAction } from '@/app/[locale]/service/payment/actions';
-import type { PaymentReceiptResult, RTSBankLookup } from '@/lib/api/rts/rtspayment.service';
+import { Modal, Button, Input, Select, TextArea, Label } from '@/components/common';
+import { recordOfflinePaymentAction, getBanksAction, getPaymentModesAction } from '@/app/[locale]/service/payment/actions';
+import type { PaymentReceiptResult, RTSBankLookup, RTSPaymentModeLookup } from '@/lib/api/rts/rtspayment.service';
+import { resolveIcon } from '@/lib/utils/icon-mapping';
+import { isCounterPaymentModeAllowed } from '@/lib/utils/rts/rts-payment.config';
 
 interface RtsRecordOfflinePaymentModalProps {
   open: boolean;
@@ -16,15 +18,6 @@ interface RtsRecordOfflinePaymentModalProps {
   applicantName?: string;
   onSuccess: (receipt: PaymentReceiptResult) => void;
 }
-
-const PAYMENT_MODES = [
-  { value: 'Cash', label: 'रोख (Cash)' },
-  { value: 'Cheque', label: 'धनादेश (Cheque)' },
-  { value: 'DD', label: 'डिमांड ड्राफ्ट (Demand Draft)' },
-  { value: 'POS', label: 'POS कार्ड स्वाइप (Card / POS)' },
-  { value: 'Challan', label: 'बँक चलन (Bank Challan)' },
-  { value: 'Other', label: 'इतर (Other Offline Mode)' },
-];
 
 export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModalProps> = ({
   open,
@@ -43,6 +36,9 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
   const [instrumentNo, setInstrumentNo] = useState<string>('');
   const [instrumentDate, setInstrumentDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [banks, setBanks] = useState<RTSBankLookup[]>([]);
+  const [paymentModes, setPaymentModes] = useState<RTSPaymentModeLookup[]>([]);
+  const [isLoadingPaymentModes, setIsLoadingPaymentModes] = useState(false);
+  const [paymentModesError, setPaymentModesError] = useState<string | null>(null);
   const [selectedBankId, setSelectedBankId] = useState<number | undefined>(undefined);
   const [bankName, setBankName] = useState<string>('');
   const [isOtherBank, setIsOtherBank] = useState<boolean>(false);
@@ -68,7 +64,69 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
     };
   }, []);
 
+  useEffect(() => {
+    if (!open) return;
+
+    let isMounted = true;
+    setIsLoadingPaymentModes(true);
+    setPaymentModesError(null);
+
+    void getPaymentModesAction()
+      .then((res) => {
+        if (!isMounted) return;
+
+        const activeModes = ((res.success ? res.data : undefined) ?? [])
+          .filter((mode) => isCounterPaymentModeAllowed(mode.modeCode));
+        if (activeModes.length === 0) {
+          setPaymentModes([]);
+          setPaymentModesError(res.error || 'पेमेंट प्रकार उपलब्ध नाहीत. कृपया पुन्हा प्रयत्न करा.');
+          return;
+        }
+
+        setPaymentModes(activeModes);
+        setPaymentMode((currentMode) => {
+          if (activeModes.some((mode) => mode.modeCode === currentMode)) return currentMode;
+          return activeModes.find((mode) => mode.modeCode === 'CASH')?.modeCode ?? activeModes[0].modeCode;
+        });
+      })
+      .catch(() => {
+        if (isMounted) {
+          setPaymentModes([]);
+          setPaymentModesError('पेमेंट प्रकार लोड करता आले नाहीत. कृपया पुन्हा प्रयत्न करा.');
+        }
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingPaymentModes(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [open]);
+
   if (!open) return null;
+
+  const selectedPaymentMode = paymentModes.find((mode) => mode.modeCode === paymentMode);
+  const selectedPaymentModeLabel = selectedPaymentMode
+    ? `${selectedPaymentMode.modeNameMr} (${selectedPaymentMode.modeNameEn})`
+    : paymentMode;
+  const isCashPayment = paymentMode === 'CASH';
+  const paymentModeOptions = paymentModes.map((mode) => {
+    const PaymentModeIcon = resolveIcon(mode.iconName, mode.modeNameEn);
+
+    return {
+      value: mode.modeCode,
+      label: `${mode.modeNameMr} (${mode.modeNameEn})`,
+      icon: <PaymentModeIcon className="h-4 w-4 text-emerald-700" aria-hidden="true" />,
+    };
+  });
+  const bankOptions = [
+    ...banks.map((bank) => ({
+      value: String(bank.id),
+      label: `${bank.bankName}${bank.bankCode ? ` (${bank.bankCode})` : ''}`,
+    })),
+    { value: 'OTHER', label: 'इतर बँक (Other Bank - Type manually)' },
+  ];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,8 +138,18 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
       return;
     }
 
-    if (paymentMode !== 'Cash' && !instrumentNo.trim()) {
-      setErrorMessage(`${paymentMode} साठी क्रमांक (Cheque / DD / Slip No) आवश्यक आहे.`);
+    if (paymentModes.length === 0) {
+      setErrorMessage('पेमेंट प्रकार उपलब्ध नसल्यामुळे शुल्क नोंदवता येत नाही.');
+      return;
+    }
+
+    if (!selectedPaymentMode) {
+      setErrorMessage('निवडलेला पेमेंट प्रकार वैध नाही. कृपया पुन्हा निवडा.');
+      return;
+    }
+
+    if (!isCashPayment && !instrumentNo.trim()) {
+      setErrorMessage(`${selectedPaymentModeLabel} साठी क्रमांक (Cheque / DD / Slip No) आवश्यक आहे.`);
       return;
     }
 
@@ -90,9 +158,10 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
       const res = await recordOfflinePaymentAction({
         applicationId,
         paymentMode,
+        paymentModeId: selectedPaymentMode.id,
         amount,
         instrumentNo: instrumentNo.trim() || undefined,
-        instrumentDate: paymentMode !== 'Cash' ? instrumentDate : undefined,
+        instrumentDate: !isCashPayment ? instrumentDate : undefined,
         bankId: selectedBankId,
         bankName: bankName.trim() || undefined,
         remarks: remarks.trim() || undefined,
@@ -116,6 +185,7 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
       open={open}
       onClose={onClose}
       maxWidth="md"
+      bodyClassName="transition-[padding] duration-200 [&:has([role=combobox][aria-expanded='true'])]:pb-22"
       title={
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-sm">
@@ -141,7 +211,7 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
             type="button"
             variant="primary"
             onClick={handleSubmit}
-            disabled={isSubmitting}
+            disabled={isSubmitting || isLoadingPaymentModes || paymentModes.length === 0}
             icon={Receipt}
             className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
           >
@@ -186,17 +256,18 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
             <Label className="mb-1 block text-xs font-bold text-slate-700">
               पेमेंट प्रकार (Payment Mode) <span className="text-rose-500">*</span>
             </Label>
-            <select
+            <Select
               value={paymentMode}
-              onChange={(e) => setPaymentMode(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              {PAYMENT_MODES.map((mode) => (
-                <option key={mode.value} value={mode.value}>
-                  {mode.label}
-                </option>
-              ))}
-            </select>
+              onChange={(_, value) => setPaymentMode(value)}
+              options={paymentModeOptions}
+              placeholder={isLoadingPaymentModes ? 'पेमेंट प्रकार लोड होत आहेत...' : 'पेमेंट प्रकार निवडा'}
+              disabled={isLoadingPaymentModes || paymentModes.length === 0}
+              selectSize="sm"
+              ariaLabel="पेमेंट प्रकार (Payment Mode)"
+            />
+            {paymentModesError && (
+              <p className="mt-1 text-[11px] font-medium text-rose-600">{paymentModesError}</p>
+            )}
           </div>
 
           {/* Amount */}
@@ -246,16 +317,16 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
         </div>
 
         {/* Conditional Instrument Fields */}
-        {paymentMode !== 'Cash' && (
+        {!isCashPayment && paymentModes.length > 0 && (
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
             <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <CreditCard className="w-3.5 h-3.5 text-blue-600" />
-              <span>{paymentMode} तपशील (Instrument Details)</span>
+              <span>{selectedPaymentModeLabel} तपशील (Instrument Details)</span>
             </h4>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <Label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  {paymentMode === 'Cheque' ? 'धनादेश क्र. (Cheque No.)' : paymentMode === 'DD' ? 'डीडी क्र. (DD No.)' : 'चलन / ट्रान्झॅक्शन क्र.'} <span className="text-rose-500">*</span>
+                  {paymentMode === 'CHEQUE' ? 'धनादेश क्र. (Cheque No.)' : paymentMode === 'DD' ? 'डीडी क्र. (DD No.)' : 'चलन / ट्रान्झॅक्शन क्र.'} <span className="text-rose-500">*</span>
                 </Label>
                 <Input
                   value={instrumentNo}
@@ -283,10 +354,10 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
                 </Label>
                 {banks.length > 0 ? (
                   <div className="space-y-1.5">
-                    <select
+                    <Select
                       value={isOtherBank ? 'OTHER' : (selectedBankId ? String(selectedBankId) : '')}
-                      onChange={(e) => {
-                        const val = e.target.value;
+                      onChange={(_, value) => {
+                        const val = value;
                         if (val === 'OTHER') {
                           setIsOtherBank(true);
                           setSelectedBankId(undefined);
@@ -303,16 +374,11 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
                           setBankName(found?.bankName || '');
                         }
                       }}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    >
-                      <option value="">-- बँक निवडा (Select Bank) --</option>
-                      {banks.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.bankName} {b.bankCode ? `(${b.bankCode})` : ''}
-                        </option>
-                      ))}
-                      <option value="OTHER">इतर बँक (Other Bank - Type manually)</option>
-                    </select>
+                      options={bankOptions}
+                      placeholder="बँक निवडा (Select Bank)"
+                      selectSize="sm"
+                      ariaLabel="बँकेचे नाव (Bank Name)"
+                    />
                     {isOtherBank && (
                       <Input
                         value={bankName}

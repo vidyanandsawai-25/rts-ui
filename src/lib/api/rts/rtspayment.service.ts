@@ -147,6 +147,7 @@ export async function createPaymentOrder(payload: CreatePaymentOrderPayload): Pr
 export interface RecordOfflinePaymentPayload {
   applicationId: number;
   paymentMode: string;
+  paymentModeId?: number;
   amount?: number;
   instrumentNo?: string;
   instrumentDate?: string;

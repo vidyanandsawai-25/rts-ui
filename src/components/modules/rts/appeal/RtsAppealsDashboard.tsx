@@ -432,7 +432,7 @@ export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps
               ) : (
                 gridItems.map((item, idx) => (
                   <tr
-                    key={item.appealId || item.id || idx}
+                    key={item.id || idx}
                     className="hover:bg-blue-50/40 transition duration-150 font-semibold text-slate-700"
                   >
                     <td className="py-3.5 px-4">
@@ -523,7 +523,7 @@ export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps
                     <td className="py-3.5 px-4 text-right">
                       <button
                         type="button"
-                        onClick={() => handleOpenAppealDetails(item.appealId || item.id)}
+                        onClick={() => handleOpenAppealDetails(item.id)}
                         className="inline-flex items-center gap-1 rounded-xl bg-blue-700 hover:bg-blue-800 text-white px-3 py-1.5 text-xs font-black shadow-xs transition cursor-pointer"
                       >
                         <Eye className="h-3.5 w-3.5" />

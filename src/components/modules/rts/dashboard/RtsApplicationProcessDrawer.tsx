@@ -71,6 +71,7 @@ import { getRtsApplicationStatusBadgeProps } from '@/lib/utils/rts/application-s
 import { getApplicationFieldDisplayLabel } from '@/lib/utils/rts/application-field-label';
 import {
   getPaymentDemandStatus,
+  isPaymentClearancePending,
   isWorkflowActionBlockedByPayment,
 } from '@/lib/utils/rts/payment-demand-status';
 import {
@@ -342,6 +343,10 @@ export default function RtsApplicationProcessDrawer({
     paymentStatus: verification?.paymentStatus,
   });
   const isPaymentAfterApproval = Boolean(verification?.isPaymentAfterApproval);
+  const isPaymentPendingClearance = isPaymentClearancePending(verification?.paymentStatus);
+  const paymentWorkflowBlockMessage = isPaymentPendingClearance
+    ? t('paymentPendingClearance')
+    : t('paymentRequiredBeforeApproval');
   const isVerificationBlockedByPreApprovalPayment = isWorkflowActionBlockedByPayment({
     hasOutstandingPayment,
     isPaymentAfterApproval,
@@ -376,6 +381,7 @@ export default function RtsApplicationProcessDrawer({
   const hasPostApprovalOfficerAccess = isPositiveApprovalOfficerId(data?.currentUserId);
   const canRecordPaymentFromStatusCard = Boolean(
     hasOutstandingPayment &&
+      !isPaymentPendingClearance &&
       (isPaymentAfterApproval
         ? isApproved && hasPostApprovalOfficerAccess
         : verification?.canPay && hasOfficerAccess)
@@ -592,7 +598,7 @@ export default function RtsApplicationProcessDrawer({
       (actionKey === 'canApprove' && isApprovalBlockedByPreApprovalPayment);
 
     if (isBlockedByPreApprovalPayment) {
-      toast.error(t('paymentRequiredBeforeApproval'));
+      toast.error(paymentWorkflowBlockMessage);
       return;
     }
 
@@ -754,7 +760,7 @@ export default function RtsApplicationProcessDrawer({
                             : isVerificationBlockedByCitizenResubmission
                               ? t('verificationUnavailableWhileReverted')
                               : isBlockedByPreApprovalPayment
-                                ? t('paymentRequiredBeforeApproval')
+                                ? paymentWorkflowBlockMessage
                               : undefined
                       }
                       onClick={() => {
@@ -1267,7 +1273,9 @@ export default function RtsApplicationProcessDrawer({
                                   शासकीय शुल्क प्रलंबित: ₹{payableFee}
                                 </p>
                                 <p className="text-[11px] font-medium text-amber-700 leading-relaxed">
-                                  {isPaymentAfterApproval
+                                  {isPaymentPendingClearance
+                                    ? t('paymentPendingClearance')
+                                    : isPaymentAfterApproval
                                     ? t('paymentRequiredAfterApproval')
                                     : t('paymentRequiredBeforeApproval')}
                                 </p>

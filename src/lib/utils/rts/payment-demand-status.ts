@@ -32,6 +32,14 @@ export function isPaymentActionAvailable({
 }
 
 /**
+ * Cheque and demand-draft receipts create a transaction before the bank has
+ * cleared it. A replacement counter payment must not be recorded meanwhile.
+ */
+export function isPaymentClearancePending(paymentStatus?: string | null): boolean {
+  return paymentStatus?.trim().toUpperCase() === 'PENDING_CLEARANCE';
+}
+
+/**
  * Mirrors the server-side payment checkpoint rule. Earlier non-payment stages
  * may advance an unpaid application; configured payment stages cannot. Final
  * approval remains blocked for an unpaid standard service.
