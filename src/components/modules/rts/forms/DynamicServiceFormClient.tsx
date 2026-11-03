@@ -1241,7 +1241,12 @@ export default function DynamicServiceFormClient({
         createdBy: 0,
         applicationStatus: 'Submitted',
         fileFields,
-        tokenTD: tokenTD || undefined,
+        tokenTD:
+          tokenTD?.trim() ||
+          (typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search).get('TD')?.trim() ||
+              (window.location.hash?.length > 5 ? window.location.hash.trim() : undefined)
+            : undefined),
       })
     );
 
