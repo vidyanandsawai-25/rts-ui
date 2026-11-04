@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { IndianRupee, Receipt, AlertCircle, CreditCard, Lock } from 'lucide-react';
 import { Modal, Button, Input, Select, TextArea, Label } from '@/components/common';
+import { SearchSelect } from '@/components/common/SearchSelect';
 import { recordOfflinePaymentAction, getBanksAction, getPaymentModesAction } from '@/app/[locale]/service/payment/actions';
 import type { PaymentReceiptResult, RTSBankLookup, RTSPaymentModeLookup } from '@/lib/api/rts/rtspayment.service';
 import { resolveIcon } from '@/lib/utils/icon-mapping';
@@ -150,6 +151,21 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
 
     if (!isCashPayment && !instrumentNo.trim()) {
       setErrorMessage(`${selectedPaymentModeLabel} साठी क्रमांक (Cheque / DD / Slip No) आवश्यक आहे.`);
+      return;
+    }
+
+    if (!isCashPayment && !instrumentDate) {
+      setErrorMessage('इन्स्ट्रुमेंटचा दिनांक (Instrument Date) आवश्यक आहे.');
+      return;
+    }
+
+    if (!isCashPayment && !bankName.trim()) {
+      setErrorMessage('बँकेचे नाव (Bank Name) आवश्यक आहे.');
+      return;
+    }
+
+    if (!remarks.trim()) {
+      setErrorMessage('काऊंटर अधिकारी शेरा (Counter Officer Remark) आवश्यक आहे.');
       return;
     }
 
@@ -338,23 +354,26 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
 
               <div>
                 <Label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  दिनांक (Date)
+                  दिनांक (Date) <span className="text-rose-500">*</span>
                 </Label>
                 <Input
                   type="date"
                   value={instrumentDate}
                   onChange={(e) => setInstrumentDate(e.target.value)}
                   className="text-xs"
+                  required
                 />
               </div>
 
               <div>
                 <Label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  बँकेचे नाव (Bank Name)
+                  बँकेचे नाव (Bank Name) <span className="text-rose-500">*</span>
                 </Label>
                 {banks.length > 0 ? (
                   <div className="space-y-1.5">
-                    <Select
+                    <SearchSelect
+                      id="offline-payment-bank"
+                      name="offline-payment-bank"
                       value={isOtherBank ? 'OTHER' : (selectedBankId ? String(selectedBankId) : '')}
                       onChange={(_, value) => {
                         const val = value;
@@ -375,9 +394,12 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
                         }
                       }}
                       options={bankOptions}
-                      placeholder="बँक निवडा (Select Bank)"
-                      selectSize="sm"
-                      ariaLabel="बँकेचे नाव (Bank Name)"
+                      placeholder="बँक शोधा किंवा निवडा (Search or Select Bank)"
+                      label="बँकेचे नाव (Bank Name)"
+                      required
+                      inputMode="search"
+                      openOnFocus
+                      className="text-xs"
                     />
                     {isOtherBank && (
                       <Input
@@ -385,6 +407,7 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
                         onChange={(e) => setBankName(e.target.value)}
                         placeholder="बँकेचे नाव लिहा (Type Bank Name)"
                         className="text-xs"
+                        required
                         autoFocus
                       />
                     )}
@@ -395,6 +418,7 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
                     onChange={(e) => setBankName(e.target.value)}
                     placeholder="उदा. SBI, Bank of Maharashtra"
                     className="text-xs"
+                    required
                   />
                 )}
               </div>
@@ -405,7 +429,7 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
         {/* Remarks */}
         <div>
           <Label className="mb-1 block text-xs font-bold text-slate-700">
-            काऊंटर शेरा / टीप (Counter Officer Remark)
+            काऊंटर शेरा / टीप (Counter Officer Remark) <span className="text-rose-500">*</span>
           </Label>
           <TextArea
             rows={2}
@@ -413,6 +437,7 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
             onChange={(e) => setRemarks(e.target.value)}
             placeholder="उदा. काऊंटर क्र. २ वर रोख जमा केले..."
             className="text-xs"
+            required
           />
         </div>
       </form>

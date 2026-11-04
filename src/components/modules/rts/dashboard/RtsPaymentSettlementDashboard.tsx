@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useTransition, useMemo, useCallback } from 'react';
+import { useState, useEffect, useTransition, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
   CheckCircle2,
@@ -11,18 +12,14 @@ import {
   Download,
   Upload,
   RefreshCw,
-  Search,
   Clock,
   Clock3,
-  Receipt,
   Eye,
   Check,
   X,
   CreditCard,
   ShieldCheck,
   AlertOctagon,
-  ChevronLeft,
-  ChevronRight,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
@@ -33,26 +30,35 @@ import {
   Card,
   Modal,
   Label,
+  Button,
+  Input,
+  TextArea,
+  Select,
+  DateInput,
+  SearchInput,
+  Badge,
+  Tabs,
+  TabList,
+  Tab,
+  MasterTable,
 } from '@/components/common';
+import type { Column } from '@/components/common';
+import { useConfirm } from '@/components/common/ConfirmProvider';
 import { PaymentReceiptModal } from '@/components/modules/rts/citizen/PaymentReceiptModal';
 import {
-  getPendingClearancePaymentsAction,
-  getClearanceStatsAction,
   approveClearanceAction,
   disapproveClearanceAction,
   cancelReceiptAction,
   uploadBulkClearanceAction,
-  getBanksAction,
   getCancellationLogsAction,
   getPaymentReceiptAction,
   getPaymentReceiptByNoAction,
-  getPaymentModesAction,
 } from '@/app/[locale]/service/payment/actions';
 import { getUlbDataFromCookies } from '@/lib/utils/cookie';
 import type {
   PendingClearanceItem,
   PendingClearanceStats,
-  PendingClearanceQuery,
+  PagedItemsResult,
   BulkClearanceResponse,
   RTSBankLookup,
   RTSPaymentModeLookup,
@@ -63,9 +69,27 @@ import {
   exportRtsPaymentSettlement,
   type ReportExportFormat,
 } from '@/lib/utils/rts/report-engine/rtsDomainReports';
+import { resolveIcon } from '@/lib/utils/icon-mapping';
 
 interface RtsPaymentSettlementDashboardProps {
   locale: string;
+  initialFilters: SettlementRouteFilters;
+  initialPayments: PagedItemsResult<PendingClearanceItem>;
+  initialStats: PendingClearanceStats;
+  initialBanks: RTSBankLookup[];
+  initialPaymentModes: RTSPaymentModeLookup[];
+}
+
+export interface SettlementRouteFilters {
+  tab: string;
+  mode: string;
+  bank: string;
+  search: string;
+  fromDate: string;
+  toDate: string;
+  clearedToday: boolean;
+  pageNumber: number;
+  pageSize: number;
 }
 
 type SettlementSortKey =
@@ -79,12 +103,22 @@ type SettlementSortKey =
   | 'receiptNo';
 
 type SortDirection = 'asc' | 'desc';
+type SettlementTableRow = PendingClearanceItem & Record<string, unknown>;
 
 export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboardProps> = ({
   locale,
+  initialFilters,
+  initialPayments,
+  initialStats,
+  initialBanks,
+  initialPaymentModes,
 }) => {
   const t = useTranslations('rts');
+  const { confirm } = useConfirm();
+  const router = useRouter();
+  const pathname = usePathname();
   const isMr = locale === 'mr';
+  const useLocalizedServiceNames = locale !== 'en';
   const displayLocale = isMr ? 'mr-IN' : 'en-IN';
 
   const [isPending, startTransition] = useTransition();
@@ -96,27 +130,22 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   );
 
   // Data States
-  const [items, setItems] = useState<PendingClearanceItem[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(0);
-  const [pageNumber, setPageNumber] = useState<number>(1);
-  const [pageSize] = useState<number>(10);
-  const [totalPages, setTotalPages] = useState<number>(1);
-  const [stats, setStats] = useState<PendingClearanceStats>({
-    totalPendingDdCheque: 0,
-    totalPendingOnline: 0,
-    totalClearedToday: 0,
-    totalBounced: 0,
-    totalCancelled: 0,
-    totalClearedAmountToday: 0,
-  });
+  const [items, setItems] = useState<PendingClearanceItem[]>(initialPayments.items);
+  const [totalCount, setTotalCount] = useState<number>(initialPayments.totalCount);
+  const [pageNumber, setPageNumber] = useState<number>(initialPayments.pageNumber);
+  const [pageSize, setPageSize] = useState<number>(initialPayments.pageSize);
+  const [totalPages, setTotalPages] = useState<number>(initialPayments.totalPages || 1);
+  const [stats, setStats] = useState<PendingClearanceStats>(initialStats);
 
   // Filter States
-  const [activeTab, setActiveTab] = useState<string>('PENDING_CLEARANCE');
-  const [selectedMode, setSelectedMode] = useState<string>('ALL');
-  const [selectedBankName, setSelectedBankName] = useState<string>('ALL');
-  const [searchText, setSearchText] = useState<string>('');
-  const [fromDate, setFromDate] = useState<string>('');
-  const [toDate, setToDate] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<string>(initialFilters.tab);
+  const [selectedMode, setSelectedMode] = useState<string>(initialFilters.mode);
+  const [selectedBankName, setSelectedBankName] = useState<string>(initialFilters.bank);
+  const [searchText, setSearchText] = useState<string>(initialFilters.search);
+  const [fromDate, setFromDate] = useState<string>(initialFilters.fromDate);
+  const [toDate, setToDate] = useState<string>(initialFilters.toDate);
+  const [isClearedTodayQuickFilter, setIsClearedTodayQuickFilter] = useState<boolean>(initialFilters.clearedToday);
+  const searchNavigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sorting States
   const [sortKey, setSortKey] = useState<SettlementSortKey | null>('applicationNo');
@@ -134,8 +163,8 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   }, []);
 
   // Lookup data
-  const [banks, setBanks] = useState<RTSBankLookup[]>([]);
-  const [paymentModes, setPaymentModes] = useState<RTSPaymentModeLookup[]>([]);
+  const [banks, setBanks] = useState<RTSBankLookup[]>(initialBanks);
+  const [paymentModes, setPaymentModes] = useState<RTSPaymentModeLookup[]>(initialPaymentModes);
 
   // Modals States
   const [selectedItem, setSelectedItem] = useState<PendingClearanceItem | null>(null);
@@ -193,66 +222,62 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     [t]
   );
 
-  // Load Dynamic Lookups (Banks and Payment Modes) on Mount
+  // Route changes stream fresh SSR data into the existing client dashboard instance.
   useEffect(() => {
-    async function fetchLookups() {
-      try {
-        const [banksRes, modesRes] = await Promise.all([
-          getBanksAction(),
-          getPaymentModesAction(),
-        ]);
-        if (banksRes.success && banksRes.data) {
-          setBanks(banksRes.data);
-        }
-        if (modesRes.success && modesRes.data) {
-          setPaymentModes(modesRes.data);
-        }
-      } catch (err) {
-        console.error('Failed to load settlement lookups:', err);
-      }
-    }
-    fetchLookups();
+    setItems(initialPayments.items);
+    setTotalCount(initialPayments.totalCount);
+    setPageNumber(initialPayments.pageNumber);
+    setPageSize(initialPayments.pageSize);
+    setTotalPages(initialPayments.totalPages || 1);
+    setStats(initialStats);
+    setBanks(initialBanks);
+    setPaymentModes(initialPaymentModes);
+    setActiveTab(initialFilters.tab);
+    setSelectedMode(initialFilters.mode);
+    setSelectedBankName(initialFilters.bank);
+    setSearchText(initialFilters.search);
+    setFromDate(initialFilters.fromDate);
+    setToDate(initialFilters.toDate);
+    setIsClearedTodayQuickFilter(initialFilters.clearedToday);
+  }, [initialBanks, initialFilters, initialPaymentModes, initialPayments, initialStats]);
+
+  const navigateToFilters = useCallback((updates: Partial<SettlementRouteFilters> = {}) => {
+    const nextFilters: SettlementRouteFilters = {
+      ...initialFilters,
+      tab: activeTab,
+      mode: selectedMode,
+      bank: selectedBankName,
+      search: searchText.trim(),
+      fromDate,
+      toDate,
+      clearedToday: isClearedTodayQuickFilter,
+      pageNumber,
+      pageSize,
+      ...updates,
+    };
+    const params = new URLSearchParams();
+
+    if (nextFilters.tab !== 'PENDING_CLEARANCE') params.set('tab', nextFilters.tab);
+    if (nextFilters.mode !== 'ALL') params.set('mode', nextFilters.mode);
+    if (nextFilters.bank !== 'ALL') params.set('bank', nextFilters.bank);
+    if (nextFilters.search) params.set('search', nextFilters.search);
+    if (nextFilters.fromDate) params.set('fromDate', nextFilters.fromDate);
+    if (nextFilters.toDate) params.set('toDate', nextFilters.toDate);
+    if (nextFilters.clearedToday) params.set('clearedToday', '1');
+    if (nextFilters.pageNumber > 1) params.set('pageNumber', String(nextFilters.pageNumber));
+    if (nextFilters.pageSize !== 10) params.set('pageSize', String(nextFilters.pageSize));
+
+    const href = params.size ? `${pathname}?${params.toString()}` : pathname;
+    startTransition(() => router.push(href));
+  }, [activeTab, fromDate, initialFilters, isClearedTodayQuickFilter, pageNumber, pageSize, pathname, router, searchText, selectedBankName, selectedMode, startTransition, toDate]);
+
+  useEffect(() => () => {
+    if (searchNavigationTimer.current) clearTimeout(searchNavigationTimer.current);
   }, []);
 
-  // Fetch Stats & Grid Data
-  const loadData = useCallback(() => {
-    startTransition(async () => {
-      try {
-        const statsRes = await getClearanceStatsAction();
-        if (statsRes.success && statsRes.data) {
-          setStats(statsRes.data);
-        }
-
-        const query: PendingClearanceQuery = {
-          pageNumber,
-          pageSize,
-          statusCode: activeTab !== 'ALL' ? activeTab : undefined,
-          paymentMode: selectedMode !== 'ALL' ? selectedMode : undefined,
-          searchText: searchText.trim() || undefined,
-          fromDate: fromDate || undefined,
-          toDate: toDate || undefined,
-        };
-
-        const res = await getPendingClearancePaymentsAction(query);
-        if (res.success && res.data) {
-          setItems(res.data.items);
-          setTotalCount(res.data.totalCount);
-          setTotalPages(res.data.totalPages || 1);
-        } else {
-          setItems([]);
-          setTotalCount(0);
-          setTotalPages(1);
-        }
-      } catch (err) {
-        console.error('Error fetching settlement dashboard data:', err);
-        toast.error(t('paymentSettlement.table.empty'));
-      }
-    });
-  }, [pageNumber, pageSize, activeTab, selectedMode, searchText, fromDate, toDate, t]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const refreshServerData = useCallback(() => {
+    startTransition(() => router.refresh());
+  }, [router, startTransition]);
 
   // Dynamic payment modes derived from database lookup
   const availablePaymentModes = useMemo(() => {
@@ -269,33 +294,91 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
         !['CASH', 'UPI', 'NETBANKING', 'CREDIT_CARD', 'DEBIT_CARD', 'WALLET'].includes(m.code)
       );
     }
-    if (activeTab === 'PENDING') {
-      return mapped.filter((m) =>
+    if (activeTab === 'ONLINE') {
+      const onlineModes = mapped.filter((m) =>
         ['ONLINE', 'UPI', 'NETBANKING', 'CREDIT_CARD', 'DEBIT_CARD', 'WALLET'].includes(m.code)
       );
+      // `ONLINE` is the API's aggregate reconciliation filter. Keep it
+      // selectable even though it is not a row in the payment-mode master.
+      return [
+        { value: 'ONLINE', label: t('paymentSettlement.tabs.online'), code: 'ONLINE' },
+        ...onlineModes.filter((mode) => mode.code !== 'ONLINE'),
+      ];
     }
     return mapped;
-  }, [paymentModes, activeTab, locale]);
+  }, [paymentModes, activeTab, locale, t]);
 
-  const handleTabChange = useCallback((newTabId: string) => {
+  const handleTabChange = useCallback((newTabId: string, mode = 'ALL') => {
+    const clearTodayFilter = isClearedTodayQuickFilter;
     setActiveTab(newTabId);
+    setSelectedMode(mode);
+    if (clearTodayFilter) {
+      setFromDate('');
+      setToDate('');
+      setIsClearedTodayQuickFilter(false);
+    }
     setPageNumber(1);
-    setSelectedMode('ALL');
-  }, []);
+    navigateToFilters({
+      tab: newTabId,
+      mode,
+      fromDate: clearTodayFilter ? '' : fromDate,
+      toDate: clearTodayFilter ? '' : toDate,
+      clearedToday: false,
+      pageNumber: 1,
+    });
+  }, [fromDate, isClearedTodayQuickFilter, navigateToFilters, toDate]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleKpiNavigation = useCallback((key: string, tabId: string, mode = 'ALL') => {
+    if (key !== 'todayCleared') {
+      handleTabChange(tabId, mode);
+      return;
+    }
+
+    const now = new Date();
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+
+    setActiveTab(tabId);
+    setSelectedMode(mode);
+    setFromDate(today);
+    setToDate(today);
+    setIsClearedTodayQuickFilter(true);
     setPageNumber(1);
-    loadData();
-  };
+    navigateToFilters({
+      tab: tabId,
+      mode,
+      fromDate: today,
+      toDate: today,
+      clearedToday: true,
+      pageNumber: 1,
+    });
+  }, [handleTabChange, navigateToFilters]);
+
+  const applySearchFilter = useCallback((value = searchText) => {
+    if (searchNavigationTimer.current) clearTimeout(searchNavigationTimer.current);
+    setPageNumber(1);
+    navigateToFilters({ search: value.trim(), pageNumber: 1 });
+  }, [navigateToFilters, searchText]);
+
+  const handleSearchChange = useCallback((value: string) => {
+    setSearchText(value);
+    if (searchNavigationTimer.current) clearTimeout(searchNavigationTimer.current);
+    searchNavigationTimer.current = setTimeout(() => applySearchFilter(value), 350);
+  }, [applySearchFilter]);
 
   const handleResetFilters = () => {
+    if (searchNavigationTimer.current) clearTimeout(searchNavigationTimer.current);
     setSearchText('');
     setSelectedMode('ALL');
     setSelectedBankName('ALL');
     setFromDate('');
     setToDate('');
+    setIsClearedTodayQuickFilter(false);
     setPageNumber(1);
+    navigateToFilters({ mode: 'ALL', bank: 'ALL', search: '', fromDate: '', toDate: '', clearedToday: false, pageNumber: 1 });
   };
 
   // 1. Handle Approve Modal
@@ -308,7 +391,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       (m) => m.modeCode.toUpperCase() === (item.paymentMode || '').toUpperCase()
     );
     setApprovePaymentModeId(matchedMode?.id);
-    setApproveBankId(item.bankId);
+    setApproveBankId(item.bankId ?? undefined);
     setIsApproveOpen(true);
   };
 
@@ -328,7 +411,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       if (res.success) {
         toast.success(t('paymentSettlement.messages.approvedSuccess'));
         setIsApproveOpen(false);
-        loadData();
+        refreshServerData();
       } else {
         toast.error(res.error || 'Failed to approve clearance.');
       }
@@ -370,7 +453,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       if (res.success) {
         toast.success(t('paymentSettlement.messages.bounceSuccess'));
         setIsDisapproveOpen(false);
-        loadData();
+        refreshServerData();
       } else {
         toast.error(res.error || 'Failed to record bounce.');
       }
@@ -407,7 +490,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       if (res.success) {
         toast.success(t('paymentSettlement.messages.cancelSuccess'));
         setIsCancelOpen(false);
-        loadData();
+        refreshServerData();
       } else {
         toast.error(res.error || 'Failed to cancel receipt.');
       }
@@ -455,16 +538,16 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
           paymentGateway: item.paymentMode === 'CASH' ? 'CFC Municipal Counter' : (item.paymentMode || 'Counter'),
           gatewayPaymentId: item.instrumentNo || item.bankRefNo || '',
           transactionNo: item.transactionNo || `TXN${item.transactionId}`,
-          bankRefNo: item.bankRefNo,
-          bankName: item.bankName,
-          instrumentNo: item.instrumentNo,
+          bankRefNo: item.bankRefNo ?? undefined,
+          bankName: item.bankName ?? undefined,
+          instrumentNo: item.instrumentNo ?? undefined,
           receiptNo: item.receiptNo || `REC/RTS/${item.transactionId}`,
           paymentDate: item.paymentDate || item.receiptDate || new Date().toISOString(),
           paymentStatus: item.isReceiptCancelled ? 'CANCELLED' : (item.paymentStatus || 'SUCCESS'),
           paymentMode: item.paymentMode,
           channel: 'CFC Municipal Counter (नागरी सुविधा केंद्र काऊंटर)',
           customerName: item.citizenName || 'Applicant',
-          customerMobile: item.citizenMobile,
+          customerMobile: item.citizenMobile ?? undefined,
           ulbName: getUlbDataFromCookies().ulbName || '',
           ulbNameLocal: getUlbDataFromCookies().ulbNameLocal || '',
           ulbLogo: getUlbDataFromCookies().ulbLogo || '/images/org_logo.png',
@@ -512,7 +595,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       if (res.success && res.data) {
         setBulkResult(res.data);
         toast.success(t('paymentSettlement.messages.uploadSuccess'));
-        loadData();
+        refreshServerData();
       } else {
         toast.error(res.error || 'Bulk upload failed.');
       }
@@ -576,7 +659,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
         borderClassName: 'border-l-[#2563EB]',
         iconClassName: 'bg-blue-50 border-blue-100 text-[#2563EB]',
         Icon: CreditCard,
-        tabId: 'PENDING',
+        tabId: 'ONLINE',
         mode: 'ONLINE',
       },
       {
@@ -619,19 +702,24 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   const tabs = useMemo(
     () => [
       {
+        id: 'ALL',
+        label: t('paymentSettlement.tabs.allPending'),
+        count: stats.totalSettlementCount,
+      },
+      {
         id: 'PENDING_CLEARANCE',
         label: t('paymentSettlement.tabs.chequeDd'),
         count: stats.totalPendingDdCheque,
       },
       {
-        id: 'PENDING',
+        id: 'ONLINE',
         label: t('paymentSettlement.tabs.online'),
         count: stats.totalPendingOnline,
       },
       {
         id: 'SUCCESS',
         label: t('paymentSettlement.tabs.cleared'),
-        count: stats.totalClearedToday,
+        count: stats.totalCleared,
       },
       {
         id: 'BOUNCED',
@@ -643,13 +731,8 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
         label: t('paymentSettlement.tabs.cancelled'),
         count: stats.totalCancelled,
       },
-      {
-        id: 'ALL',
-        label: t('paymentSettlement.tabs.allPending'),
-        count: totalCount,
-      },
     ],
-    [stats, totalCount, t]
+    [stats, t]
   );
 
   const sortedItems = useMemo(() => {
@@ -699,6 +782,274 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     [sortKey, sortDirection, handleSort]
   );
 
+  const renderSettlementActions = (item: SettlementTableRow) => {
+    const status = item.paymentStatus?.toUpperCase();
+    const isCashMode = item.paymentMode?.toUpperCase() === 'CASH' || item.paymentMode === 'रोख';
+    const isPendingClearance = !isCashMode && (status === 'PENDING_CLEARANCE' || status === 'PENDING');
+    const isSuccess = status === 'SUCCESS';
+    const isCancelled = item.isReceiptCancelled;
+
+    return (
+      <>
+        {isPendingClearance && (
+          <>
+            <Button
+              onClick={() => confirm({
+                variant: 'info',
+                size: 'sm',
+                title: t('paymentSettlement.confirm.approveTitle'),
+                description: t('paymentSettlement.confirm.approveDescription', { applicationNo: item.applicationNo }),
+                confirmText: t('paymentSettlement.confirm.continue'),
+                meta: { id: item.transactionId, name: item.applicationNo },
+                onConfirm: () => handleOpenApprove(item),
+              })}
+              variant="success"
+              size="xs"
+              icon={Check}
+              title={t('paymentSettlement.buttons.approve')}
+            >
+              {t('paymentSettlement.buttons.approve')}
+            </Button>
+            <Button
+              onClick={() => confirm({
+                variant: 'warning',
+                size: 'sm',
+                title: t('paymentSettlement.confirm.bounceTitle'),
+                description: t('paymentSettlement.confirm.bounceDescription', { applicationNo: item.applicationNo }),
+                confirmText: t('paymentSettlement.confirm.continue'),
+                meta: { id: item.transactionId, name: item.applicationNo },
+                onConfirm: () => handleOpenDisapprove(item),
+              })}
+              variant="danger"
+              size="xs"
+              icon={X}
+              title={t('paymentSettlement.buttons.bounce')}
+            >
+              {t('paymentSettlement.buttons.bounce')}
+            </Button>
+          </>
+        )}
+
+        {isSuccess && !isCancelled && (
+          <>
+            <Button
+              onClick={() => handleOpenReceipt(item)}
+              disabled={loadingReceiptId === item.transactionId}
+              variant="secondary"
+              size="xs"
+              icon={loadingReceiptId === item.transactionId ? RefreshCw : Eye}
+              isLoading={loadingReceiptId === item.transactionId}
+              title={t('paymentSettlement.buttons.viewReceipt')}
+            >
+              {t('paymentSettlement.buttons.viewReceipt')}
+            </Button>
+            <Button
+              onClick={() => confirm({
+                variant: 'warning',
+                size: 'sm',
+                title: t('paymentSettlement.confirm.cancelTitle'),
+                description: t('paymentSettlement.confirm.cancelDescription', {
+                  receiptNo: item.receiptNo || item.applicationNo,
+                }),
+                confirmText: t('paymentSettlement.confirm.continue'),
+                meta: { id: item.transactionId, name: item.receiptNo || item.applicationNo },
+                onConfirm: () => handleOpenCancel(item),
+              })}
+              variant="danger"
+              size="xs"
+              icon={Ban}
+              title={t('paymentSettlement.buttons.cancelReceipt')}
+            >
+              {t('paymentSettlement.buttons.cancelReceipt')}
+            </Button>
+          </>
+        )}
+
+        {isCancelled && (
+          <>
+            <Button
+              onClick={() => handleOpenReceipt(item)}
+              disabled={loadingReceiptId === item.transactionId}
+              variant="secondary"
+              size="xs"
+              icon={loadingReceiptId === item.transactionId ? RefreshCw : Eye}
+              isLoading={loadingReceiptId === item.transactionId}
+              title={t('paymentSettlement.buttons.viewReceipt')}
+            >
+              {t('paymentSettlement.buttons.viewReceipt')}
+            </Button>
+            <Button onClick={() => handleOpenAuditLog(item)} variant="secondary" size="xs" icon={FileSpreadsheet} title={t('paymentSettlement.buttons.auditTrail')}>
+              {t('paymentSettlement.buttons.auditTrail')}
+            </Button>
+          </>
+        )}
+      </>
+    );
+  };
+
+  const settlementColumns: Column<SettlementTableRow>[] = [
+    {
+      key: 'transactionId',
+      label: t('paymentSettlement.table.srNo'),
+      width: '3.5rem',
+      align: 'center',
+      headerClassName: '!text-center !text-white',
+      cellClassName: '!px-4 !py-3.5 text-center font-mono font-bold text-slate-500',
+      render: (_, __, index) => numberFormatter.format((pageNumber - 1) * pageSize + index + 1),
+    },
+    {
+      key: 'applicationNo',
+      label: renderSortableHeader('applicationNo', t('paymentSettlement.table.applicationNo')),
+      headerClassName: '!text-white',
+      cellClassName: '!px-4 !py-3.5',
+      render: (_, item) => (
+        <>
+          <div className="font-mono text-[13px] font-bold text-[#173B73]">{item.applicationNo}</div>
+          <div className="mt-0.5 flex flex-col gap-0.5">
+            {item.demandNo && <span className="font-mono text-[10px] font-medium text-teal-700" title={isMr ? 'फी मागणी क्र.' : 'Fee Demand No.'}>{item.demandNo}</span>}
+            {item.transactionNo && <span className="font-mono text-[10px] text-slate-500" title={isMr ? 'व्यवहार क्र.' : 'Transaction No.'}>{item.transactionNo}</span>}
+          </div>
+        </>
+      ),
+    },
+    {
+      key: 'citizenName',
+      label: renderSortableHeader('citizenName', t('paymentSettlement.table.applicantNameAndMobile')),
+      headerClassName: '!text-white',
+      cellClassName: '!px-4 !py-3.5',
+      render: (_, item) => (
+        <>
+          <div className="font-semibold text-slate-800">{item.citizenName || '-'}</div>
+          {item.citizenMobile && <div className="font-mono text-[11px] text-slate-400">{item.citizenMobile}</div>}
+        </>
+      ),
+    },
+    {
+      key: 'serviceName',
+      label: renderSortableHeader('serviceName', t('paymentSettlement.table.service')),
+      headerClassName: '!text-white',
+      cellClassName: '!px-4 !py-3.5',
+      render: (_, item) => {
+        const serviceName = useLocalizedServiceNames
+          ? item.serviceNameLocal || item.serviceName
+          : item.serviceName;
+        const departmentName = useLocalizedServiceNames
+          ? item.departmentNameLocal || item.departmentName
+          : item.departmentName;
+
+        return (
+          <>
+            <div className="leading-snug font-medium text-slate-900">{serviceName}</div>
+            <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-600">
+              {departmentName}
+            </div>
+          </>
+        );
+      },
+    },
+    {
+      key: 'paymentMode',
+      label: renderSortableHeader('paymentMode', t('paymentSettlement.table.mode')),
+      align: 'center',
+      width: '8.75rem',
+      headerClassName: '!min-w-[140px] !text-white',
+      cellClassName: '!min-w-[140px] !whitespace-nowrap !px-4 !py-3.5',
+      render: (_, item) => {
+        const normalizedMode = item.paymentMode?.trim().toUpperCase() || '';
+        const configuredMode = paymentModes.find((mode) =>
+          [mode.modeCode, mode.modeNameEn, mode.modeNameMr]
+            .some((value) => value.trim().toUpperCase() === normalizedMode)
+        );
+        const displayMode = configuredMode
+          ? (isMr ? configuredMode.modeNameMr || configuredMode.modeNameEn : configuredMode.modeNameEn)
+          : item.paymentMode || '-';
+        const modeCode = configuredMode?.modeCode.toUpperCase() || normalizedMode;
+        const isCheque = modeCode === 'CHEQUE';
+        const isDraft = modeCode === 'DD' || modeCode === 'DEMAND_DRAFT';
+        const isOnline = ['ONLINE', 'UPI', 'NETBANKING', 'CREDIT_CARD', 'DEBIT_CARD', 'WALLET'].includes(modeCode);
+        const PaymentModeIcon = resolveIcon(configuredMode?.iconName, displayMode);
+
+        return (
+          <Badge
+            size="md"
+            icon={PaymentModeIcon}
+            variant={isCheque ? 'warning' : isDraft ? 'info' : isOnline ? 'default' : 'success'}
+            className={
+              isCheque
+                ? 'rounded-md !w-max !max-w-none !whitespace-nowrap border-amber-200 bg-amber-50 text-amber-700'
+                : isDraft
+                  ? 'rounded-md !w-max !max-w-none !whitespace-nowrap border-purple-200 bg-purple-50 text-purple-700'
+                  : isOnline
+                    ? 'rounded-md !w-max !max-w-none !whitespace-nowrap border-blue-200 bg-blue-50 text-blue-700'
+                    : 'rounded-md !w-max !max-w-none !whitespace-nowrap border-emerald-200 bg-emerald-50 text-emerald-700'
+            }
+          >
+            {displayMode}
+          </Badge>
+        );
+      },
+    },
+    {
+      key: 'instrumentNo',
+      label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.instrument')),
+      headerClassName: '!text-white',
+      cellClassName: '!px-4 !py-3.5',
+      render: (_, item) => item.instrumentNo ? (
+        <div>
+          <span className="font-mono text-[11px] font-bold text-slate-800">#{item.instrumentNo}</span>
+          {item.instrumentDate && <span className="ml-1 text-[10px] text-slate-400">({new Date(item.instrumentDate).toLocaleDateString(displayLocale)})</span>}
+          <div className="max-w-[180px] truncate text-[11px] text-slate-600">{item.bankName} {item.branchName ? `(${item.branchName})` : ''}</div>
+        </div>
+      ) : item.bankRefNo ? <span className="font-mono text-[11px] text-slate-600">Ref: {item.bankRefNo}</span> : <span className="text-slate-400">-</span>,
+    },
+    {
+      key: 'totalAmount',
+      label: renderSortableHeader('totalAmount', t('paymentSettlement.table.amount'), 'right'),
+      align: "center",
+      headerClassName: '!text-white',
+      cellClassName: '!px-4 !py-3.5 font-mono text-[13px] font-bold text-slate-900',
+      render: (_, item) => formatCurrency(item.totalAmount),
+    },
+    {
+      key: 'paymentStatus',
+      label: renderSortableHeader('paymentStatus', t('paymentSettlement.table.status'), 'center'),
+      align: 'center',
+      width: '8.75rem',
+      headerClassName: '!min-w-[140px] !text-white',
+      cellClassName: '!min-w-[140px] !whitespace-nowrap !px-4 !py-3.5',
+      render: (_, item) => {
+        const status = item.paymentStatus?.toUpperCase();
+        if (item.isReceiptCancelled) return <Badge variant="destructive" size="md" icon={Ban} className="rounded-md !w-max !max-w-none !whitespace-nowrap border-rose-300 font-black text-rose-800">{t('paymentSettlement.status.cancelled')}</Badge>;
+        if (status === 'BOUNCED') return <Badge variant="destructive" size="md" icon={XCircle} className="rounded-md !w-max !max-w-none !whitespace-nowrap border-rose-200 bg-rose-50 text-rose-700">{t('paymentSettlement.status.bounced')}</Badge>;
+        if (status === 'SUCCESS') return <Badge variant="success" size="md" icon={CheckCircle2} className="rounded-md !w-max !max-w-none !whitespace-nowrap border-emerald-200 bg-emerald-50 text-emerald-700">{t('paymentSettlement.status.cleared')}</Badge>;
+        return <Badge variant="warning" size="md" icon={Clock} className="rounded-md !w-max !max-w-none !whitespace-nowrap border-amber-200 bg-amber-50 text-amber-700">{t('paymentSettlement.status.pending')}</Badge>;
+      },
+    },
+    {
+      key: 'receiptNo',
+      label: renderSortableHeader('receiptNo', t('paymentSettlement.table.receiptNo'), 'center'),
+      align: "left",
+      headerClassName: '!text-white',
+      cellClassName: '!px-4 !py-3.5 font-mono',
+      render: (_, item) => item.receiptNo ? (
+        <div>
+          <Button
+            type="button"
+            onClick={() => handleOpenReceipt(item)}
+            disabled={loadingReceiptId === item.transactionId}
+            variant="ghost"
+            size="xs"
+            className="!h-auto !p-0 !font-bold text-orange-600 hover:!underline"
+            title={t('paymentSettlement.buttons.viewReceipt')}
+          >
+            {item.receiptNo}
+          </Button>
+          {item.receiptDate && <div className="text-[10px] text-slate-400">{new Date(item.receiptDate).toLocaleDateString(displayLocale)}</div>}
+        </div>
+      ) : <span className="text-slate-400">-</span>,
+    },
+  ];
+
   return (
     <div className="space-y-4">
       {/* 1. Header Card - Pure RTS White Aesthetic */}
@@ -715,9 +1066,9 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
               <h1 className="text-xl font-bold tracking-tight text-slate-800">
                 {t('paymentSettlement.title')}
               </h1>
-              <span className="rounded-full bg-blue-50 border border-blue-100 px-2.5 py-0.5 text-xs font-semibold text-[#173B73]">
+              <Badge variant="default" size="sm" className="border-blue-100 bg-blue-50 text-[#173B73]">
                 {t('paymentSettlement.badge')}
-              </span>
+              </Badge>
             </div>
             <p className="mt-0.5 text-[13px] text-slate-500">
               {t('paymentSettlement.subtitle')}
@@ -744,52 +1095,59 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
             {t('paymentSettlement.buttons.downloadTemplate')}
           </a>
 
-          <button
+          <Button
             onClick={() => {
               setBulkFile(null);
               setBulkResult(null);
               setIsBulkOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#173B73] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#122e5a]"
+            icon={Upload}
+            size="sm"
+            className="!bg-[#173B73] hover:!bg-[#122e5a]"
           >
-            <Upload className="h-4 w-4" />
             {t('paymentSettlement.buttons.bulkUpload')}
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
             onClick={() => handleExportSettlement('excel')}
             disabled={isExporting || items.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-100 disabled:opacity-50"
-            title="Export filtered records to Excel"
+            icon={FileSpreadsheet}
+            variant="success"
+            size="sm"
+            className="!border !border-emerald-300 !bg-emerald-50 !text-emerald-800 hover:!bg-emerald-100"
+            title={t('paymentSettlement.buttons.exportExcelTitle')}
           >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
-            <span>Excel</span>
-          </button>
+            {t('paymentSettlement.buttons.exportExcel')}
+          </Button>
 
-          <button
+          <Button
             type="button"
             onClick={() => handleExportSettlement('csv')}
             disabled={isExporting || items.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
-            title="Export filtered records to CSV"
+            icon={Download}
+            variant="secondary"
+            size="sm"
+            title={t('paymentSettlement.buttons.exportCsvTitle')}
           >
-            <Download className="h-4 w-4 text-slate-500" />
-            <span>CSV</span>
-          </button>
+            {t('paymentSettlement.buttons.exportCsv')}
+          </Button>
 
-          <button
-            onClick={() => loadData()}
+          {/* <Button
+            onClick={refreshServerData}
             disabled={isPending}
-            className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            variant="secondary"
+            size="sm"
+            icon={RefreshCw}
+            className="!w-8 !px-0"
             title={t('paymentSettlement.buttons.refresh')}
-          >
-            <RefreshCw className={`h-4 w-4 ${isPending ? 'animate-spin' : ''}`} />
-          </button>
+            isLoading={isPending}
+            aria-label={t('paymentSettlement.buttons.refresh')}
+          /> */}
         </div>
       </Card>
 
-      {/* 2. KPI Cards - RTS Left-Bordered Card Pattern */}
+      {/* 2. Settlement summary - compact KPI pattern used by the application dashboard */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         {kpiCards.map((metric) => (
           <Card
@@ -797,17 +1155,13 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
             padding="none"
             className={`relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 border-l-[4px] ${metric.borderClassName}`}
           >
-            <button
+            <Button
               type="button"
-              onClick={() => {
-                handleTabChange(metric.tabId);
-                if (metric.mode !== 'ALL') {
-                  setSelectedMode(metric.mode);
-                }
-              }}
-              className="flex w-full items-center justify-between px-3.5 py-4 text-left"
+              onClick={() => handleKpiNavigation(metric.key, metric.tabId, metric.mode)}
+              variant="ghost"
+              className="!relative !block !h-auto !w-full !px-3.5 !py-3.5 !pr-16 !text-left hover:!bg-transparent"
             >
-              <div className="flex flex-col min-w-0">
+              <div className="flex min-w-0 flex-1 flex-col">
                 <span
                   className="flex items-center gap-1 text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate"
                   title={metric.label}
@@ -815,493 +1169,220 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
                   {metric.label}
                 </span>
 
-                <div className="mt-2.5 flex items-baseline gap-1">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900">
+                <div className="mt-2 flex min-w-0 flex-col gap-1.5">
+                  <span className="text-[11px] font-medium text-slate-500">
+                    {metric.subValue}
+                  </span>
+                  <span className="text-2xl font-extrabold leading-none text-slate-900">
                     {numberFormatter.format(metric.value)}
                   </span>
                 </div>
 
-                <span className="mt-1 text-[11px] font-medium text-slate-500">
-                  {metric.subValue}
-                </span>
+                <div
+                  className={`absolute right-3.5 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-xl border ${metric.iconClassName}`}
+                >
+                  <metric.Icon className="size-6" strokeWidth={2.5} />
+                </div>
               </div>
-
-              <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${metric.iconClassName}`}
-              >
-                <metric.Icon className="h-5 w-5" />
-              </div>
-            </button>
+            </Button>
           </Card>
         ))}
       </div>
 
       {/* 3. Filter Bar & Tabs */}
-      <Card padding="md" className="rounded-2xl border border-slate-200 bg-white shadow-sm space-y-4">
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-3">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => handleTabChange(tab.id)}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${activeTab === tab.id
-                  ? 'bg-[#173B73] text-white shadow-sm'
-                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
-                }`}
-            >
-              <span>{tab.label}</span>
-              {typeof tab.count === 'number' && (
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-black ${activeTab === tab.id
-                      ? 'bg-white/20 text-white'
-                      : 'bg-slate-200 text-slate-700'
-                    }`}
-                >
-                  {numberFormatter.format(tab.count)}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        {/* Filter Inputs Form */}
-        <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end">
-          {/* Search Box */}
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold text-slate-600">
-              {t('paymentSettlement.filters.searchLabel')}
-            </Label>
-            <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder={t('paymentSettlement.filters.searchPlaceholder')}
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:border-[#173B73] focus:outline-none focus:ring-1 focus:ring-[#173B73]"
-              />
-            </div>
-          </div>
-
-          {/* Payment Mode Selector */}
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold text-slate-600">
-              {t('paymentSettlement.table.mode')}
-            </Label>
-            <select
-              value={selectedMode}
-              onChange={(e) => {
-                setSelectedMode(e.target.value);
-                setPageNumber(1);
-              }}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[#173B73] focus:outline-none focus:ring-1 focus:ring-[#173B73]"
-            >
-              <option value="ALL">{t('paymentSettlement.filters.allModes')}</option>
-              {availablePaymentModes.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Bank Master Dropdown */}
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold text-slate-600">
-              {t('paymentSettlement.table.bank')}
-            </Label>
-            <select
-              value={selectedBankName}
-              onChange={(e) => {
-                setSelectedBankName(e.target.value);
-                setPageNumber(1);
-              }}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[#173B73] focus:outline-none focus:ring-1 focus:ring-[#173B73]"
-            >
-              <option value="ALL">{t('paymentSettlement.filters.allBanks')}</option>
-              {banks.map((b) => (
-                <option key={b.id} value={b.bankName}>
-                  {b.bankName}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* From Date */}
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold text-slate-600">
-              {t('paymentSettlement.filters.fromDate')}
-            </Label>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[#173B73] focus:outline-none focus:ring-1 focus:ring-[#173B73]"
-            />
-          </div>
-
-          {/* To Date */}
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold text-slate-600">
-              {t('paymentSettlement.filters.toDate')}
-            </Label>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[#173B73] focus:outline-none focus:ring-1 focus:ring-[#173B73]"
-            />
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              disabled={isPending}
-              className="flex-1 rounded-xl bg-[#173B73] py-2 px-3 text-xs font-bold text-white shadow-sm hover:bg-[#122e5a] transition"
-            >
-              {t('paymentSettlement.buttons.filter')}
-            </button>
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="rounded-xl border border-slate-300 bg-slate-50 py-2 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition"
-            >
-              {t('paymentSettlement.buttons.clearFilters')}
-            </button>
-          </div>
-        </form>
-      </Card>
-
-      {/* 4. Transactions Data Table - Signature RTS Akola #0A3275 Header with Column Sorting */}
       <Card padding="none" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs text-slate-700">
-            <thead>
-              <tr className="bg-[#0A3275] text-white text-[11px] font-bold uppercase tracking-wider">
-                <th className="py-3.5 px-4 text-center w-12">{t('paymentSettlement.table.srNo')}</th>
-                <th className="py-3.5 px-4">
-                  {renderSortableHeader('applicationNo', t('paymentSettlement.table.applicationNo'))}
-                </th>
-                <th className="py-3.5 px-4">
-                  {renderSortableHeader('citizenName', t('paymentSettlement.table.applicant'))}
-                </th>
-                <th className="py-3.5 px-4">
-                  {renderSortableHeader('serviceName', t('paymentSettlement.table.service'))}
-                </th>
-                <th className="py-3.5 px-4">
-                  {renderSortableHeader('paymentMode', t('paymentSettlement.table.mode'))}
-                </th>
-                <th className="py-3.5 px-4">
-                  {renderSortableHeader('instrumentNo', t('paymentSettlement.table.instrument'))}
-                </th>
-                <th className="py-3.5 px-4 text-right">
-                  {renderSortableHeader('totalAmount', t('paymentSettlement.table.amount'), 'right')}
-                </th>
-                <th className="py-3.5 px-4 text-center">
-                  {renderSortableHeader('paymentStatus', t('paymentSettlement.table.status'), 'center')}
-                </th>
-                <th className="py-3.5 px-4 text-center">
-                  {renderSortableHeader('receiptNo', t('paymentSettlement.table.receiptNo'), 'center')}
-                </th>
-                <th className="py-3.5 px-4 text-center w-40">{t('paymentSettlement.table.actions')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {sortedItems.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="py-12 text-center">
-                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
-                      <Receipt className="h-7 w-7" />
-                    </div>
-                    <p className="mt-3 text-sm font-semibold text-slate-700">
-                      {t('paymentSettlement.table.empty')}
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                sortedItems.map((item, index) => {
-                  const isSuccess = item.paymentStatus?.toUpperCase() === 'SUCCESS';
-                  const isBounced = item.paymentStatus?.toUpperCase() === 'BOUNCED';
-                  const isCashMode =
-                    item.paymentMode?.toUpperCase() === 'CASH' ||
-                    item.paymentMode === 'रोख';
-                  const isPendingClearance =
-                    !isCashMode &&
-                    (item.paymentStatus?.toUpperCase() === 'PENDING_CLEARANCE' ||
-                      item.paymentStatus?.toUpperCase() === 'PENDING');
-                  const isCancelled = item.isReceiptCancelled;
-
-                  return (
-                    <tr
-                      key={item.transactionId}
-                      className={`hover:bg-blue-50/40 transition-colors ${isCancelled ? 'bg-rose-50/20' : ''
-                        }`}
-                    >
-                      {/* Sr. No. */}
-                      <td className="py-3.5 px-4 text-center font-mono font-bold text-slate-500">
-                        {numberFormatter.format((pageNumber - 1) * pageSize + index + 1)}
-                      </td>
-
-                      {/* App No & Lineage */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-[#173B73] font-mono text-[13px]">
-                          {item.applicationNo}
-                        </div>
-                        <div className="flex flex-col gap-0.5 mt-0.5">
-                          {item.demandNo && (
-                            <span className="text-[10px] text-teal-700 font-mono font-medium" title={isMr ? "फी मागणी क्र." : "Fee Demand No."}>
-                              {item.demandNo}
-                            </span>
-                          )}
-                          {item.transactionNo && (
-                            <span className="text-[10px] text-slate-500 font-mono" title={isMr ? "व्यवहार क्र." : "Transaction No."}>
-                              {item.transactionNo}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Citizen */}
-                      <td className="py-3.5 px-4">
-                        <div className="text-slate-800 font-semibold">
-                          {item.citizenName || '-'}
-                        </div>
-                        {item.citizenMobile && (
-                          <div className="text-[11px] text-slate-400 font-mono">{item.citizenMobile}</div>
-                        )}
-                      </td>
-
-                      {/* Service & Department */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-medium text-slate-900 leading-snug">
-                          {item.serviceName}
-                        </div>
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-teal-600 mt-0.5">
-                          {item.departmentName}
-                        </div>
-                      </td>
-
-                      {/* Mode Badge */}
-                      <td className="py-3.5 px-4">
+        <div className="space-y-4 px-6 py-4">
+          {/* Navigation Tabs */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200">
+            <Tabs
+              value={activeTab}
+              onChange={(value) => handleTabChange(String(value))}
+              variant="pills"
+              size="sm"
+            >
+              <TabList
+                scrollable
+                className="!gap-1.5  !bg-transparent !p-0 !pb-3 !rounded-none"
+              >
+                {tabs.map((tab) => (
+                  <Tab
+                    key={tab.id}
+                    value={tab.id}
+                    className="!rounded-xl !border !border-slate-200 !bg-slate-50 !px-4 !py-2 !font-bold !text-slate-700 hover:!border-slate-300 hover:!bg-slate-100 data-[state=active]:!border-[#173B73] data-[state=active]:!bg-[#173B73] data-[state=active]:!text-white data-[state=active]:!shadow-md"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span>{tab.label}</span>
+                      {typeof tab.count === 'number' && (
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${item.paymentMode === 'CHEQUE'
-                              ? 'bg-amber-100 text-amber-800'
-                              : item.paymentMode === 'DD'
-                                ? 'bg-purple-100 text-purple-800'
-                                : item.paymentMode === 'ONLINE'
-                                  ? 'bg-blue-100 text-blue-800'
-                                  : 'bg-emerald-100 text-emerald-800'
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-black ${activeTab === tab.id
+                            ? 'bg-white/20 text-white'
+                            : 'bg-slate-200 text-slate-700'
                             }`}
                         >
-                          {item.paymentMode}
+                          {numberFormatter.format(tab.count)}
                         </span>
-                      </td>
+                      )}
+                    </span>
+                  </Tab>
+                ))}
+              </TabList>
+            </Tabs>
 
-                      {/* Instrument & Bank Info */}
-                      <td className="py-3.5 px-4">
-                        {item.instrumentNo ? (
-                          <div>
-                            <span className="font-mono font-bold text-slate-800 text-[11px]">
-                              #{item.instrumentNo}
-                            </span>
-                            {item.instrumentDate && (
-                              <span className="text-slate-400 text-[10px] ml-1">
-                                ({new Date(item.instrumentDate).toLocaleDateString(displayLocale)})
-                              </span>
-                            )}
-                            <div className="text-[11px] text-slate-600 truncate max-w-[180px]">
-                              {item.bankName} {item.branchName ? `(${item.branchName})` : ''}
-                            </div>
-                          </div>
-                        ) : item.bankRefNo ? (
-                          <div>
-                            <span className="font-mono text-[11px] text-slate-600">
-                              Ref: {item.bankRefNo}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">-</span>
-                        )}
-                      </td>
-
-                      {/* Amount */}
-                      <td className="py-3.5 px-4 text-right">
-                        <span className="font-bold text-slate-900 font-mono text-[13px]">
-                          {formatCurrency(item.totalAmount)}
-                        </span>
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-3.5 px-4 text-center">
-                        {isCancelled ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-black text-rose-800 border border-rose-300">
-                            <Ban className="h-3 w-3 text-rose-600" />
-                            {t('paymentSettlement.status.cancelled')}
-                          </span>
-                        ) : isBounced ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 border border-rose-200">
-                            <XCircle className="h-3 w-3 text-rose-500" />
-                            {t('paymentSettlement.status.bounced')}
-                          </span>
-                        ) : isSuccess ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
-                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                            {t('paymentSettlement.status.cleared')}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 border border-amber-200">
-                            <Clock className="h-3 w-3 text-amber-500" />
-                            {t('paymentSettlement.status.pending')}
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Receipt No */}
-                      <td className="py-3.5 px-4 text-center font-mono">
-                        {item.receiptNo ? (
-                          <div>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenReceipt(item)}
-                              disabled={loadingReceiptId === item.transactionId}
-                              className={`font-bold hover:underline cursor-pointer transition text-center ${item.receiptNo.startsWith('PROV/')
-                                  ? 'text-amber-700'
-                                  : 'text-emerald-700'
-                                }`}
-                              title={t('paymentSettlement.buttons.viewReceipt')}
-                            >
-                              {item.receiptNo}
-                            </button>
-                            {item.receiptDate && (
-                              <div className="text-[10px] text-slate-400">
-                                {new Date(item.receiptDate).toLocaleDateString(displayLocale)}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">-</span>
-                        )}
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-3.5 px-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          {isPendingClearance && (
-                            <>
-                              <button
-                                onClick={() => handleOpenApprove(item)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-600 transition"
-                                title={t('paymentSettlement.buttons.approve')}
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                                {t('paymentSettlement.buttons.approve')}
-                              </button>
-
-                              <button
-                                onClick={() => handleOpenDisapprove(item)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-2 py-1 text-[11px] font-bold text-white shadow-sm hover:bg-rose-600 transition"
-                                title={t('paymentSettlement.buttons.bounce')}
-                              >
-                                <X className="h-3.5 w-3.5" />
-                                {t('paymentSettlement.buttons.bounce')}
-                              </button>
-                            </>
-                          )}
-
-                          {isSuccess && !isCancelled && (
-                            <>
-                              <button
-                                onClick={() => handleOpenReceipt(item)}
-                                disabled={loadingReceiptId === item.transactionId}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
-                                title={t('paymentSettlement.buttons.viewReceipt')}
-                              >
-                                {loadingReceiptId === item.transactionId ? (
-                                  <RefreshCw className="h-3.5 w-3.5 text-blue-600 animate-spin" />
-                                ) : (
-                                  <Eye className="h-3.5 w-3.5 text-blue-600" />
-                                )}
-                                {t('paymentSettlement.buttons.viewReceipt')}
-                              </button>
-
-                              <button
-                                onClick={() => handleOpenCancel(item)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition"
-                                title={t('paymentSettlement.buttons.cancelReceipt')}
-                              >
-                                <Ban className="h-3.5 w-3.5" />
-                                {t('paymentSettlement.buttons.cancelReceipt')}
-                              </button>
-                            </>
-                          )}
-
-                          {isCancelled && (
-                            <>
-                              <button
-                                onClick={() => handleOpenReceipt(item)}
-                                disabled={loadingReceiptId === item.transactionId}
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition cursor-pointer disabled:opacity-50"
-                                title={t('paymentSettlement.buttons.viewReceipt')}
-                              >
-                                {loadingReceiptId === item.transactionId ? (
-                                  <RefreshCw className="h-3.5 w-3.5 text-rose-600 animate-spin" />
-                                ) : (
-                                  <Eye className="h-3.5 w-3.5" />
-                                )}
-                                {t('paymentSettlement.buttons.viewReceipt')}
-                              </button>
-
-                              <button
-                                onClick={() => handleOpenAuditLog(item)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition"
-                                title={t('paymentSettlement.buttons.auditTrail')}
-                              >
-                                <FileSpreadsheet className="h-3.5 w-3.5 text-[#173B73]" />
-                                {t('paymentSettlement.buttons.auditTrail')}
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination Bar */}
-        <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/50 px-4 py-3 sm:flex-row">
-          <div className="text-xs text-slate-500">
-            {t('paymentSettlement.filters.recordsCount', { count: totalCount })}
+            <Button
+              onClick={refreshServerData}
+              disabled={isPending}
+              variant="secondary"
+              size="sm"
+              icon={RefreshCw}
+              className="!w-8 !px-0 mb-4"
+              title={t('paymentSettlement.buttons.refresh')}
+              isLoading={isPending}
+              aria-label={t('paymentSettlement.buttons.refresh')}
+            />
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
-              disabled={pageNumber <= 1}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              {t('paymentSettlement.buttons.previous')}
-            </button>
+          {/* Filter Inputs Form */}
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            {/* Search Box */}
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">
+                {t('paymentSettlement.filters.searchLabel')}
+              </Label>
+              <SearchInput
+                value={searchText}
+                onChange={handleSearchChange}
+                onEnter={() => applySearchFilter()}
+                placeholder={t('paymentSettlement.filters.searchPlaceholder')}
+                ariaLabel={t('paymentSettlement.filters.searchLabel')}
+                className="!mb-0 !w-full"
+                inputClassName="!rounded-xl !py-2 !text-xs focus:!border-[#173B73] focus:!ring-1 focus:!ring-[#173B73]"
+              />
+            </div>
 
-            <span className="text-xs font-bold text-slate-700 px-2">
-              {numberFormatter.format(pageNumber)} / {numberFormatter.format(totalPages)}
-            </span>
+            {/* Payment Mode Selector */}
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">
+                {t('paymentSettlement.table.mode')}
+              </Label>
+              <Select
+                value={selectedMode}
+                onChange={(_, value) => {
+                  setSelectedMode(value);
+                  setPageNumber(1);
+                  navigateToFilters({ mode: value, pageNumber: 1 });
+                }}
+                options={[
+                  { value: 'ALL', label: t('paymentSettlement.filters.allModes') },
+                  ...availablePaymentModes.map((mode) => ({ value: mode.value, label: mode.label })),
+                ]}
+                selectSize="sm"
+                ariaLabel={t('paymentSettlement.table.mode')}
+                className="w-full"
+              />
+            </div>
 
-            <button
-              onClick={() => setPageNumber((p) => Math.min(totalPages, p + 1))}
-              disabled={pageNumber >= totalPages}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              {t('paymentSettlement.buttons.next')}
-              <ChevronRight className="h-4 w-4" />
-            </button>
+            {/* Bank Master Dropdown */}
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">
+                {t('paymentSettlement.table.bank')}
+              </Label>
+              <Select
+                value={selectedBankName}
+                onChange={(_, value) => {
+                  setSelectedBankName(value);
+                  setPageNumber(1);
+                  navigateToFilters({ bank: value, pageNumber: 1 });
+                }}
+                options={[
+                  { value: 'ALL', label: t('paymentSettlement.filters.allBanks') },
+                  ...banks.map((bank) => ({ value: bank.bankName, label: bank.bankName })),
+                ]}
+                selectSize="sm"
+                ariaLabel={t('paymentSettlement.table.bank')}
+                className="w-full"
+              />
+            </div>
+
+            {/* From Date */}
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">
+                {t('paymentSettlement.filters.fromDate')}
+              </Label>
+              <DateInput
+                value={fromDate}
+                onValueChange={(value) => {
+                  setFromDate(value);
+                  setIsClearedTodayQuickFilter(false);
+                  setPageNumber(1);
+                  navigateToFilters({ fromDate: value, clearedToday: false, pageNumber: 1 });
+                }}
+                displayFormat="DD-MM-YYYY"
+                className="w-full !rounded-xl !py-2 !text-xs focus:!border-[#173B73] focus:!ring-1 focus:!ring-[#173B73]"
+              />
+            </div>
+
+            {/* To Date */}
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">
+                {t('paymentSettlement.filters.toDate')}
+              </Label>
+              <DateInput
+                value={toDate}
+                onValueChange={(value) => {
+                  setToDate(value);
+                  setIsClearedTodayQuickFilter(false);
+                  setPageNumber(1);
+                  navigateToFilters({ toDate: value, clearedToday: false, pageNumber: 1 });
+                }}
+                displayFormat="DD-MM-YYYY"
+                className="w-full !rounded-xl !py-2 !text-xs focus:!border-[#173B73] focus:!ring-1 focus:!ring-[#173B73]"
+              />
+            </div>
+
+            {/* Clear all filters */}
+            <div className="flex items-center">
+              <Button
+                type="button"
+                onClick={handleResetFilters}
+                variant="secondary"
+                size="sm"
+                disabled={isPending}
+                className="w-full"
+              >
+                {t('paymentSettlement.buttons.clearFilters')}
+              </Button>
+            </div>
           </div>
         </div>
+
+        {/* 4. Transactions Data Table - Signature RTS Akola #0A3275 Header with Column Sorting */}
+        <MasterTable<SettlementTableRow>
+          columns={settlementColumns}
+          data={sortedItems as SettlementTableRow[]}
+          loading={isPending}
+          getRowKey={(row) => row.transactionId}
+          renderActions={renderSettlementActions}
+          actionLabel={t('paymentSettlement.table.actions')}
+          actionHeaderAlign="center"
+          actionCellAlign="center"
+          emptyText={t('paymentSettlement.table.empty')}
+          paginationConfig={{ enabled: true }}
+          maxBodyHeightClassName="min-h-[150px] max-h-auto"
+          pageNumber={pageNumber}
+          pageSize={pageSize}
+          totalCount={totalCount}
+          totalPages={totalPages}
+          onPageChange={(nextPage) => {
+            setPageNumber(nextPage);
+            navigateToFilters({ pageNumber: nextPage });
+          }}
+          theadClassName="!bg-[#143D7D] [&_tr]:!bg-[#143D7D] [&_th]:!bg-[#143D7D] [&_th]:!text-white [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-xs [&_th]:border-none"
+          tableClassName="min-w-[1180px] border-collapse text-left text-xs text-slate-700 [&_tbody_tr]:hover:bg-blue-50 [&_tbody_tr]:border-b [&_tbody_tr]:border-slate-100 [&_tbody_td]:align-middle"
+          rowClassName={(row) => row.isReceiptCancelled ? 'bg-rose-50/20' : ''}
+          footerLeftContent={<span className="text-xs text-slate-500">{t('paymentSettlement.filters.recordsCount', { count: totalCount })}</span>}
+          containerClassName="!gap-0 [&>div]:!rounded-none [&>div]:!border-0 [&>div]:!shadow-none"
+          footerClassName="!rounded-none !border-slate-100 !bg-white !shadow-none"
+        />
       </Card>
 
       {/* 5. Approve Clearance Modal */}
@@ -1361,36 +1442,40 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
                 <Label className="text-xs font-semibold text-slate-700">
                   {t('paymentSettlement.fields.paymentMode')}
                 </Label>
-                <select
-                  value={approvePaymentModeId ?? ''}
-                  onChange={(e) => setApprovePaymentModeId(e.target.value ? Number(e.target.value) : undefined)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-                >
-                  <option value="">{t('paymentSettlement.fields.selectMode')}</option>
-                  {paymentModes.map((pm) => (
-                    <option key={pm.id} value={pm.id}>
-                      {locale === 'mr' ? (pm.modeNameMr || pm.modeNameEn) : pm.modeNameEn}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  value={approvePaymentModeId ? String(approvePaymentModeId) : ''}
+                  onChange={(_, value) => setApprovePaymentModeId(value ? Number(value) : undefined)}
+                  options={[
+                    { value: '', label: t('paymentSettlement.fields.selectMode') },
+                    ...paymentModes.map((mode) => ({
+                      value: String(mode.id),
+                      label: locale === 'mr' ? (mode.modeNameMr || mode.modeNameEn) : mode.modeNameEn,
+                    })),
+                  ]}
+                  selectSize="sm"
+                  ariaLabel={t('paymentSettlement.fields.paymentMode')}
+                  className="w-full"
+                />
               </div>
 
               <div className="space-y-1">
                 <Label className="text-xs font-semibold text-slate-700">
                   {t('paymentSettlement.fields.bank')}
                 </Label>
-                <select
-                  value={approveBankId ?? ''}
-                  onChange={(e) => setApproveBankId(e.target.value ? Number(e.target.value) : undefined)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-                >
-                  <option value="">{t('paymentSettlement.fields.selectBank')}</option>
-                  {banks.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.bankName} {b.branchName ? `(${b.branchName})` : ''}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  value={approveBankId ? String(approveBankId) : ''}
+                  onChange={(_, value) => setApproveBankId(value ? Number(value) : undefined)}
+                  options={[
+                    { value: '', label: t('paymentSettlement.fields.selectBank') },
+                    ...banks.map((bank) => ({
+                      value: String(bank.id),
+                      label: `${bank.bankName}${bank.branchName ? ` (${bank.branchName})` : ''}`,
+                    })),
+                  ]}
+                  selectSize="sm"
+                  ariaLabel={t('paymentSettlement.fields.bank')}
+                  className="w-full"
+                />
               </div>
             </div>
 
@@ -1398,11 +1483,12 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
               <Label className="text-xs font-semibold text-slate-700">
                 {t('paymentSettlement.fields.clearanceDate')} *
               </Label>
-              <input
-                type="date"
+              <DateInput
                 value={clearanceDate}
-                onChange={(e) => setClearanceDate(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                onValueChange={setClearanceDate}
+                required
+                displayFormat="DD-MM-YYYY"
+                className="w-full !rounded-xl !py-2 !text-xs focus:!border-emerald-600 focus:!ring-1 focus:!ring-emerald-600"
               />
             </div>
 
@@ -1410,12 +1496,12 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
               <Label className="text-xs font-semibold text-slate-700">
                 {t('paymentSettlement.fields.bankRef')}
               </Label>
-              <input
+              <Input
                 type="text"
                 placeholder={t('paymentSettlement.fields.bankRefPlaceholder')}
                 value={bankRefNo}
                 onChange={(e) => setBankRefNo(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                className="w-full !rounded-xl !py-2 !text-xs focus:!border-emerald-600 focus:!ring-1 focus:!ring-emerald-600"
               />
             </div>
 
@@ -1423,12 +1509,12 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
               <Label className="text-xs font-semibold text-slate-700">
                 {t('paymentSettlement.fields.remarks')}
               </Label>
-              <textarea
+              <TextArea
                 rows={2}
                 placeholder={t('paymentSettlement.fields.remarksPlaceholder')}
                 value={actionRemarks}
                 onChange={(e) => setActionRemarks(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                className="w-full !rounded-xl !p-2.5 !text-xs focus:!border-emerald-600 focus:!ring-1 focus:!ring-emerald-600"
               />
             </div>
           </div>
@@ -1442,22 +1528,25 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
 
           {/* Modal Actions */}
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-            <button
+            <Button
               type="button"
               onClick={() => setIsApproveOpen(false)}
               disabled={isSubmittingAction}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              variant="secondary"
+              size="sm"
             >
               {t('paymentSettlement.buttons.close')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               onClick={handleConfirmApprove}
               disabled={isSubmittingAction}
-              className="rounded-xl bg-emerald-700 px-5 py-2 text-xs font-bold text-white shadow-md hover:bg-emerald-600 transition disabled:opacity-50"
+              variant="success"
+              size="sm"
+              isLoading={isSubmittingAction}
             >
               {isSubmittingAction ? '...' : t('paymentSettlement.buttons.submit')}
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>
@@ -1504,29 +1593,26 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
               <Label className="text-xs font-semibold text-slate-700">
                 {t('paymentSettlement.fields.bounceReason')} *
               </Label>
-              <select
+              <Select
                 value={selectedBounceReason}
-                onChange={(e) => setSelectedBounceReason(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-rose-600 focus:outline-none focus:ring-1 focus:ring-rose-600"
-              >
-                {bounceReasonsList.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
+                onChange={(_, value) => setSelectedBounceReason(value)}
+                options={bounceReasonsList.map((reason) => ({ value: reason, label: reason }))}
+                selectSize="sm"
+                ariaLabel={t('paymentSettlement.fields.bounceReason')}
+                className="w-full"
+              />
             </div>
 
             <div className="space-y-1">
               <Label className="text-xs font-semibold text-slate-700">
                 {t('paymentSettlement.fields.penaltyAmount')}
               </Label>
-              <input
+              <Input
                 type="number"
                 min={0}
                 value={bouncePenalty}
                 onChange={(e) => setBouncePenalty(Number(e.target.value) || 0)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-rose-600 focus:outline-none focus:ring-1 focus:ring-rose-600"
+                className="w-full !rounded-xl !py-2 !text-xs focus:!border-rose-600 focus:!ring-1 focus:!ring-rose-600"
               />
             </div>
 
@@ -1534,33 +1620,36 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
               <Label className="text-xs font-semibold text-slate-700">
                 {t('paymentSettlement.fields.remarks')}
               </Label>
-              <textarea
+              <TextArea
                 rows={2}
                 placeholder={t('paymentSettlement.fields.remarksPlaceholder')}
                 value={actionRemarks}
                 onChange={(e) => setActionRemarks(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-800 focus:border-rose-600 focus:outline-none focus:ring-1 focus:ring-rose-600"
+                className="w-full !rounded-xl !p-2.5 !text-xs focus:!border-rose-600 focus:!ring-1 focus:!ring-rose-600"
               />
             </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-            <button
+            <Button
               type="button"
               onClick={() => setIsDisapproveOpen(false)}
               disabled={isSubmittingAction}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              variant="secondary"
+              size="sm"
             >
               {t('paymentSettlement.buttons.close')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               onClick={handleConfirmDisapprove}
               disabled={isSubmittingAction}
-              className="rounded-xl bg-rose-700 px-5 py-2 text-xs font-bold text-white shadow-md hover:bg-rose-600 transition disabled:opacity-50"
+              variant="danger"
+              size="sm"
+              isLoading={isSubmittingAction}
             >
               {isSubmittingAction ? '...' : t('paymentSettlement.buttons.submit')}
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>
@@ -1621,12 +1710,12 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
               <Label className="text-xs font-semibold text-slate-700">
                 {t('paymentSettlement.fields.cancellationReason')} *
               </Label>
-              <textarea
+              <TextArea
                 rows={3}
                 placeholder={t('paymentSettlement.fields.cancellationReasonPlaceholder')}
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-800 focus:border-rose-600 focus:outline-none focus:ring-1 focus:ring-rose-600"
+                className="w-full !rounded-xl !p-2.5 !text-xs focus:!border-rose-600 focus:!ring-1 focus:!ring-rose-600"
               />
             </div>
 
@@ -1634,32 +1723,35 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
               <Label className="text-xs font-semibold text-slate-700">
                 {t('paymentSettlement.fields.cancelledBy')}
               </Label>
-              <input
+              <Input
                 type="text"
                 value={cancelledByOfficer}
                 onChange={(e) => setCancelledByOfficer(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-rose-600 focus:outline-none focus:ring-1 focus:ring-rose-600"
+                className="w-full !rounded-xl !py-2 !text-xs focus:!border-rose-600 focus:!ring-1 focus:!ring-rose-600"
               />
             </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-            <button
+            <Button
               type="button"
               onClick={() => setIsCancelOpen(false)}
               disabled={isSubmittingAction}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              variant="secondary"
+              size="sm"
             >
               {t('paymentSettlement.buttons.close')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               onClick={handleConfirmCancel}
               disabled={isSubmittingAction}
-              className="rounded-xl bg-rose-700 px-5 py-2 text-xs font-bold text-white shadow-md hover:bg-rose-800 transition disabled:opacity-50"
+              variant="danger"
+              size="sm"
+              isLoading={isSubmittingAction}
             >
               {isSubmittingAction ? '...' : t('paymentSettlement.buttons.submit')}
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>
@@ -1735,22 +1827,25 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
           )}
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-            <button
+            <Button
               type="button"
               onClick={() => setIsBulkOpen(false)}
               disabled={isUploading}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              variant="secondary"
+              size="sm"
             >
               {t('paymentSettlement.buttons.close')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               onClick={handleBulkUpload}
               disabled={!bulkFile || isUploading}
-              className="rounded-xl bg-[#173B73] px-5 py-2 text-xs font-bold text-white shadow-md hover:bg-[#122e5a] transition disabled:opacity-50"
+              size="sm"
+              isLoading={isUploading}
+              className="!bg-[#173B73] hover:!bg-[#122e5a]"
             >
               {isUploading ? '...' : t('paymentSettlement.buttons.uploadAndProcess')}
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>
@@ -1822,13 +1917,14 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
           </div>
 
           <div className="flex justify-end pt-2 border-t border-slate-200">
-            <button
+            <Button
               type="button"
               onClick={() => setIsAuditModalOpen(false)}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              variant="secondary"
+              size="sm"
             >
               {t('paymentSettlement.buttons.close')}
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>

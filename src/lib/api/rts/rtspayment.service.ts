@@ -264,11 +264,13 @@ export async function getPaymentDemand(applicationId: number): Promise<PaymentDe
 export interface PendingClearanceQuery {
   paymentMode?: string;
   statusCode?: string;
+  bankName?: string;
   fromDate?: string;
   toDate?: string;
   searchText?: string;
   departmentId?: number;
   serviceId?: number;
+  userId?: number;
   pageNumber?: number;
   pageSize?: number;
 }
@@ -276,42 +278,45 @@ export interface PendingClearanceQuery {
 export interface PendingClearanceItem {
   transactionId: number;
   transactionNo: string;
-  demandNo?: string;
+  demandNo?: string | null;
   applicationId: number;
   applicationNo: string;
-  citizenName?: string;
-  citizenMobile?: string;
+  citizenName?: string | null;
+  citizenMobile?: string | null;
   serviceName: string;
-  serviceNameLocal?: string;
+  serviceNameLocal?: string | null;
   departmentName: string;
-  departmentNameLocal?: string;
+  departmentNameLocal?: string | null;
   paymentMode: string;
   totalAmount: number;
   currency: string;
-  bankId?: number;
-  bankName?: string;
-  branchName?: string;
-  instrumentNo?: string;
-  instrumentDate?: string;
-  clearanceDate?: string;
-  bankRefNo?: string;
-  gatewayPaymentId?: string;
-  receiptNo?: string;
-  receiptDate?: string;
-  paymentDate?: string;
+  bankId?: number | null;
+  bankName?: string | null;
+  branchName?: string | null;
+  instrumentNo?: string | null;
+  instrumentDate?: string | null;
+  clearanceDate?: string | null;
+  bankRefNo?: string | null;
+  gatewayPaymentId?: string | null;
+  receiptNo?: string | null;
+  receiptDate?: string | null;
+  paymentDate?: string | null;
   paymentStatus: string;
-  statusBadgeColor?: string;
-  approvalStatus?: string;
+  statusBadgeColor?: string | null;
+  approvalStatus?: string | null;
   isReceiptCancelled: boolean;
-  cancellationReason?: string;
-  failureReason?: string;
-  remarks?: string;
+  cancellationReason?: string | null;
+  failureReason?: string | null;
+  remarks?: string | null;
+  collectedBy?: string | null;
   createdDate: string;
 }
 
 export interface PendingClearanceStats {
   totalPendingDdCheque: number;
+  totalSettlementCount: number;
   totalPendingOnline: number;
+  totalCleared: number;
   totalClearedToday: number;
   totalBounced: number;
   totalCancelled: number;
@@ -359,28 +364,33 @@ export interface BulkClearanceResponse {
 export interface PagedItemsResult<T> {
   items: T[];
   totalCount: number;
-  totalAmount?: number;
+  totalAmount?: number | null;
   pageNumber: number;
   pageSize: number;
   totalPages: number;
+  hasPrevious?: boolean;
+  hasNext?: boolean;
 }
 
 export async function getPendingClearancePayments(
   query: PendingClearanceQuery
 ): Promise<PagedItemsResult<PendingClearanceItem>> {
   const params = new URLSearchParams();
-  if (query.paymentMode) params.append("paymentMode", query.paymentMode);
-  if (query.statusCode) params.append("statusCode", query.statusCode);
-  if (query.fromDate) params.append("fromDate", query.fromDate);
-  if (query.toDate) params.append("toDate", query.toDate);
-  if (query.searchText) params.append("searchText", query.searchText);
-  if (query.departmentId) params.append("departmentId", query.departmentId.toString());
-  if (query.serviceId) params.append("serviceId", query.serviceId.toString());
-  if (query.pageNumber) params.append("pageNumber", query.pageNumber.toString());
-  if (query.pageSize) params.append("pageSize", query.pageSize.toString());
+  if (query.paymentMode) params.set('paymentMode', query.paymentMode);
+  if (query.statusCode) params.set('statusCode', query.statusCode);
+  if (query.bankName) params.set('bankName', query.bankName);
+  if (query.fromDate) params.set('fromDate', query.fromDate);
+  if (query.toDate) params.set('toDate', query.toDate);
+  if (query.searchText) params.set('searchText', query.searchText);
+  if (query.departmentId && query.departmentId > 0) params.set('departmentId', query.departmentId.toString());
+  if (query.serviceId && query.serviceId > 0) params.set('serviceId', query.serviceId.toString());
+  if (query.userId && query.userId > 0) params.set('userId', query.userId.toString());
+  if (query.pageNumber && query.pageNumber > 0) params.set('pageNumber', query.pageNumber.toString());
+  if (query.pageSize && query.pageSize > 0) params.set('pageSize', query.pageSize.toString());
 
+  const queryString = params.toString();
   const res = await apiClient.get<ApiResponseWrapper<PagedItemsResult<PendingClearanceItem>>>(
-    `/RTSPayment/pending-clearance?${params.toString()}`
+    `/RTSPayment/pending-clearance${queryString ? `?${queryString}` : ''}`
   );
   if (!res.data?.success || !res.data?.items) {
     throw new Error(res.data?.message || res.error || "Failed to fetch pending clearance items");
@@ -388,8 +398,15 @@ export async function getPendingClearancePayments(
   return res.data.items;
 }
 
-export async function getClearanceStats(): Promise<PendingClearanceStats> {
-  const res = await apiClient.get<ApiResponseWrapper<PendingClearanceStats>>("/RTSPayment/clearance-stats");
+export async function getClearanceStats(userId: number): Promise<PendingClearanceStats> {
+  if (!Number.isInteger(userId) || userId <= 0) {
+    throw new Error('A valid user ID is required to fetch clearance statistics');
+  }
+
+  const params = new URLSearchParams({ userId: String(userId) });
+  const res = await apiClient.get<ApiResponseWrapper<PendingClearanceStats>>(
+    `/RTSPayment/clearance-stats?${params.toString()}`
+  );
   if (!res.data?.success || !res.data?.items) {
     throw new Error(res.data?.message || res.error || "Failed to fetch clearance statistics");
   }
@@ -500,9 +517,30 @@ export interface RTSPaymentModeLookup {
   isActive: boolean;
 }
 
+export interface RTSPaymentStatusLookup {
+  id: number;
+  statusCode: string;
+  statusNameEn: string;
+  statusNameMr?: string | null;
+  badgeColor?: string | null;
+  isActive: boolean;
+}
+
 export async function getPaymentModes(): Promise<RTSPaymentModeLookup[]> {
   try {
     const res = await apiClient.get<ApiResponseWrapper<RTSPaymentModeLookup[]>>("/RTSPayment/payment-modes");
+    return res.data?.items || [];
+  } catch {
+    return [];
+  }
+}
+
+/** Returns active payment-status master records for filters and reporting. */
+export async function getPaymentStatusOptions(): Promise<RTSPaymentStatusLookup[]> {
+  try {
+    const res = await apiClient.get<ApiResponseWrapper<RTSPaymentStatusLookup[]>>(
+      "/RTSPayment/payment-statuses"
+    );
     return res.data?.items || [];
   } catch {
     return [];
