@@ -14,6 +14,8 @@ import {
   AlertTriangle,
   RotateCcw,
   Scale,
+  ReceiptIndianRupee,
+  Banknote,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -42,7 +44,8 @@ import type { PaymentReceiptResult, PaymentStatusResult } from "@/lib/api/rts/rt
 import type { RtsApplicationApprovalStage } from "@/types/rts/application-approval.types";
 import type { RtsMisDashboardUserApplicationItem } from "@/types/rts/rtscitizendashboard.types";
 import type { RTSIssuedCertificateAvailability } from "@/types/rts/certificate.types";
-import { CreditCard, Receipt, ShieldCheck } from "lucide-react";
+import { isPaymentClearancePending } from "@/lib/utils/rts/payment-demand-status";
+import { CreditCard, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 type ApplicationAndTrackingDrawerProps = {
@@ -84,6 +87,15 @@ function isTerminalStage(stage: RtsApplicationApprovalStage): boolean {
 
 function isPaymentStage(stage: RtsApplicationApprovalStage): boolean {
   return (stage.status?.trim().toLowerCase() ?? "").includes("payment");
+}
+
+function isCompletedPaymentStage(stage: RtsApplicationApprovalStage): boolean {
+  const status = stage.status?.trim().toLowerCase() ?? "";
+  return (
+    status.includes("payment done") ||
+    status.includes("payment cleared") ||
+    status.includes("payment approved")
+  );
 }
 
 function statusVisual(
@@ -245,6 +257,8 @@ export default function ApplicationAndTrackingDrawer({
   const canOpenPayment =
     isPaymentAfterApproval === false ||
     (isPaymentAfterApproval === true && isSelectedApplicationApproved);
+  const isPaymentPendingClearance = isPaymentClearancePending(paymentInfo?.paymentStatus);
+  const isPaymentSuccessful = paymentInfo?.paymentStatus?.trim().toUpperCase() === "SUCCESS";
   const [appealInfo, setAppealInfo] = useState<{
     hasAppeal: boolean;
     appealNo?: string | null;
@@ -701,24 +715,26 @@ export default function ApplicationAndTrackingDrawer({
                 ) : paymentInfo?.isFeeRequired === true && Number(paymentInfo.requiredFee) > 0 ? (
                   <div className="mt-3.5 p-3 rounded-xl bg-white border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <div className={`p-2 rounded-lg ${paymentInfo?.paymentStatus === 'SUCCESS' || paymentInfo?.paymentStatus === 'Success' ? 'bg-emerald-100 text-emerald-700' : 'bg-teal-100 text-teal-700'}`}>
-                        {paymentInfo?.paymentStatus === 'SUCCESS' || paymentInfo?.paymentStatus === 'Success' ? <ShieldCheck className="w-4 h-4" /> : <CreditCard className="w-4 h-4" />}
+                      <div className={`p-2 rounded-lg ${isPaymentSuccessful ? 'bg-emerald-100 text-emerald-700' : isPaymentPendingClearance ? 'bg-amber-100 text-amber-700' : 'bg-teal-100 text-teal-700'}`}>
+                        {isPaymentSuccessful ? <ShieldCheck className="w-4 h-4" /> : <CreditCard className="w-4 h-4" />}
                       </div>
                       <div>
                         <div className="text-xs font-bold text-slate-800">
-                          {paymentInfo?.paymentStatus === 'SUCCESS' || paymentInfo?.paymentStatus === 'Success'
+                          {isPaymentSuccessful
                             ? `Fee Paid / भरलेले शुल्क: ₹${Number(paymentInfo.requiredFee).toFixed(2)}`
                             : `Government Fee / शासकीय शुल्क: ₹${Number(paymentInfo.requiredFee).toFixed(2)}`}
                         </div>
                         <div className="text-[11px] text-slate-500 font-medium">
-                          {paymentInfo?.paymentStatus === 'SUCCESS' || paymentInfo?.paymentStatus === 'Success'
+                          {isPaymentSuccessful
                             ? `Receipt: ${paymentInfo?.receiptNo || 'Confirmed'} • Paid Online`
+                            : isPaymentPendingClearance
+                            ? tDashboard('paymentPendingClearance')
                             : 'Payment Status: Pending / शुल्क बाकी'}
                         </div>
                       </div>
                     </div>
 
-                    {paymentInfo?.paymentStatus === 'SUCCESS' || paymentInfo?.paymentStatus === 'Success' ? (
+                    {isPaymentSuccessful ? (
                       <button
                         type="button"
                         onClick={async () => {
@@ -737,10 +753,10 @@ export default function ApplicationAndTrackingDrawer({
                         }}
                         className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg transition-colors cursor-pointer"
                       >
-                        <Receipt className="w-3.5 h-3.5" />
+                        <ReceiptIndianRupee className="w-3.5 h-3.5" />
                         View Receipt / पावती
                       </button>
-                    ) : canOpenPayment ? (
+                    ) : canOpenPayment && !isPaymentPendingClearance ? (
                       <button
                         type="button"
                         onClick={() => setShowPaymentModal(true)}
@@ -986,13 +1002,17 @@ export default function ApplicationAndTrackingDrawer({
                       const visual = statusVisual(stage, index, terminalStageIndex);
                       const styles = stageStyle(visual);
                       const hasPaymentStatus = visual === "current" && isPaymentStage(stage);
+                      const isCompletedPayment = hasPaymentStatus && isCompletedPaymentStage(stage);
                       const stageTimestamp = formatStageTimestamp(stage.createdDate ?? stage.completedDate);
                       const officerName = [stage.firstName, stage.lastName].filter(Boolean).join(" ") || stage.userName || stage.assignedToName || "-";
+                      const stageStatusLabel = isCompletedPayment
+                        ? stage.status?.trim() || "Payment Done"
+                        : statusLabel(visual);
 
                       return (
                         <div key={stage.approvalFlowStageId} className="relative pl-9">
-                          <div className={`absolute left-0 top-0 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${styles.marker}`}>
-                            {visual === "approved" ? <CheckCircle2 className="h-4 w-4" /> : visual === "rejected" ? <XCircle className="h-4 w-4" /> : stage.stageOrder}
+                          <div className={`absolute left-0 top-0 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${isCompletedPayment ? "bg-emerald-500 text-white" : styles.marker}`}>
+                            {visual === "approved" ? <CheckCircle2 className="h-4 w-4" /> : isCompletedPayment ? <Banknote className="h-4 w-4" /> : visual === "rejected" ? <XCircle className="h-4 w-4" /> : stage.stageOrder}
                           </div>
                           {index < stages.length - 1 && <div className={`absolute left-[13px] top-7 h-[calc(100%-12px)] w-0.5 ${styles.connector}`} />}
                           <article className={`rounded-lg border-2 px-4 py-3 shadow-sm ${hasPaymentStatus ? "border-lime-300 bg-lime-50/60" : styles.card}`}>
@@ -1001,7 +1021,7 @@ export default function ApplicationAndTrackingDrawer({
                                 <h5 className="font-medium text-slate-800">{stage.stageName}</h5>
                                 <p className="mt-1 text-xs text-slate-600">{COPY.officer}: <span className="font-semibold">{officerName}</span></p>
                               </div>
-                              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${styles.badge}`}>{statusLabel(visual)}</span>
+                              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${isCompletedPayment ? "bg-emerald-100 text-emerald-700" : styles.badge}`}>{stageStatusLabel}</span>
                             </div>
                             {stageTimestamp && (
                               <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
@@ -1027,7 +1047,7 @@ export default function ApplicationAndTrackingDrawer({
         </div>
       </div>
 
-      {showPaymentModal && canOpenPayment && selectedApplication && paymentInfo?.isFeeRequired === true && Number(paymentInfo.requiredFee) > 0 && (
+      {showPaymentModal && canOpenPayment && !isPaymentPendingClearance && selectedApplication && paymentInfo?.isFeeRequired === true && Number(paymentInfo.requiredFee) > 0 && (
         <PaymentCheckoutModal
           applicationId={parseInt(selectedApplication.applicationNo.replace(/\D/g, ''), 10)}
           applicationNo={selectedApplication.applicationNo}

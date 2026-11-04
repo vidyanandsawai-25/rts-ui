@@ -29,7 +29,10 @@ import RtsCitizenViewDetailsDrawer from "@/components/modules/rts/citizen/RtsCit
 import { PaymentCheckoutModal } from "@/components/modules/rts/citizen/PaymentCheckoutModal";
 import { PaymentReceiptModal } from "@/components/modules/rts/citizen/PaymentReceiptModal";
 import { getPaymentReceiptAction } from "@/app/[locale]/service/payment/actions";
-import { isPaymentActionAvailable } from "@/lib/utils/rts/payment-demand-status";
+import {
+  isPaymentActionAvailable,
+  isPaymentClearancePending,
+} from "@/lib/utils/rts/payment-demand-status";
 import type {
   CitizenDashboardPagination,
   CitizenDashboardRouteState,
@@ -487,18 +490,25 @@ export default function DepartmentCarsoulClient({
                     const paymentDataUnavailable = app.paymentStatus === undefined;
                     const payableFee = Number(app.payableFee ?? 0);
                     const paymentStatus = app.paymentStatus?.trim().toUpperCase();
-                    const isPaidExplicitly =
+                    const isPaymentPendingClearance = isPaymentClearancePending(app.paymentStatus);
+                    // A returned payment status is authoritative. In particular,
+                    // PENDING_CLEARANCE must never be converted to Paid from a
+                    // descriptive application-status string such as "payment received".
+                    const isPaidExplicitly = !isPaymentPendingClearance && (
                       paidAppMap[app.applicationNo] === true ||
                       paymentStatus === "SUCCESS" ||
-                      app.status?.toLowerCase().includes("payment received") ||
-                      app.status?.toLowerCase().includes("payment success") ||
-                      app.status?.toLowerCase().includes("payment completed") ||
-                      app.status?.toLowerCase().includes("paid") ||
-                      app.status?.toLowerCase().includes("शुल्क प्राप्त");
+                      (paymentDataUnavailable && (
+                        app.status?.toLowerCase().includes("payment received") ||
+                        app.status?.toLowerCase().includes("payment success") ||
+                        app.status?.toLowerCase().includes("payment completed") ||
+                        app.status?.toLowerCase().includes("paid") ||
+                        app.status?.toLowerCase().includes("शुल्क प्राप्त")
+                      ))
+                    );
                     const canPayNow = isPaymentActionAvailable({
                       isPaymentAfterApproval: app.isPaymentAfterApproval,
                       isApplicationApproved: isAppApproved,
-                    });
+                    }) && !isPaymentPendingClearance;
 
                     const propLabel = t('propertyNumber').replace(/[:\.]\s*$/, '');
                     const upicLabel = t('upicNumber').replace(/[:\.]\s*$/, '');
@@ -590,9 +600,15 @@ export default function DepartmentCarsoulClient({
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">
                                 <Clock className="h-3.5 w-3.5 text-amber-600" />
-                                {lang === "mr" ? "बाकी" : lang === "hi" ? "लंबित" : "Pending"}
+                                {isPaymentPendingClearance
+                                  ? t('paymentClearancePending')
+                                  : lang === "mr" ? "बाकी" : lang === "hi" ? "लंबित" : "Pending"}
                               </span>
-                              {canPayNow ? (
+                              {isPaymentPendingClearance ? (
+                                <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700">
+                                  {lang === "mr" ? `शुल्क: ₹${payableFee}` : lang === "hi" ? `शुल्क: ₹${payableFee}` : `Fee: ₹${payableFee}`}
+                                </span>
+                              ) : canPayNow ? (
                                 <button
                                   type="button"
                                   onClick={() => openPayment(app.applicationNo)}

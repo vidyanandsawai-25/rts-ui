@@ -33,6 +33,7 @@ import type { PaymentReceiptResult, PaymentStatusResult } from "@/lib/api/rts/rt
 import type { Language } from "@/types/language.type";
 import type { RTSIssuedCertificateAvailability } from "@/types/rts/certificate.types";
 import type { RtsMisDashboardUserApplicationItem } from "@/types/rts/rtscitizendashboard.types";
+import { isPaymentClearancePending } from "@/lib/utils/rts/payment-demand-status";
 
 type RtsCitizenViewDetailsDrawerProps = {
   application: RtsMisDashboardUserApplicationItem | null;
@@ -463,6 +464,7 @@ export default function RtsCitizenViewDetailsDrawer({
               const requiredFee = Number(resolvedPaymentStatus.requiredFee);
               const isFeeRequired = resolvedPaymentStatus.isFeeRequired !== false && requiredFee > 0;
               const isPaid = resolvedPaymentStatus.paymentStatus.trim().toUpperCase() === "SUCCESS";
+              const isPaymentPendingClearance = isPaymentClearancePending(resolvedPaymentStatus.paymentStatus);
               const receiptNo = resolvedPaymentStatus.receiptNo || receiptModalData?.receiptNo;
 
               if (!isFeeRequired) {
@@ -493,11 +495,13 @@ export default function RtsCitizenViewDetailsDrawer({
                           {t("governmentFeePending", { amount: requiredFee.toFixed(2) })}
                         </p>
                         <p className="text-[11px] font-medium text-amber-700 mt-0.5">
-                          {t("paymentRequiredToProceed")}
+                          {isPaymentPendingClearance
+                            ? t("paymentPendingClearance")
+                            : t("paymentRequiredToProceed")}
                         </p>
                       </div>
                     </div>
-                    {canOpenPayment && (
+                    {canOpenPayment && !isPaymentPendingClearance && (
                       <Button
                         type="button"
                         size="xs"

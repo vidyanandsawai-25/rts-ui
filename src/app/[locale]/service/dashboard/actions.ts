@@ -792,11 +792,17 @@ export async function getServiceDetailsModalInfoAction(serviceId: number, locale
     const { getRtsFieldDefinitionsByServiceId } = await import("@/lib/api/rts/rtsfielddefinition.service");
     const fields = await getRtsFieldDefinitionsByServiceId(serviceId).catch(() => []);
 
-    // Extract dynamic documents
+    // This list is presented as "Mandatory Documents Required", so do not
+    // include every field in the Document Uploads group. Optional uploads
+    // still render in the application form, but must not be advertised here
+    // as a required citizen document.
     const docFields = fields.filter(
-      (f) =>
-        (f.fieldGroup === "Document Uploads" || f.fieldType?.toLowerCase() === "file") &&
-        f.isActive !== false
+      (f) => {
+        const fieldType = f.fieldType?.trim().toLowerCase();
+        const isFileUpload = fieldType === "file" || fieldType === "upload" || fieldType === "filelatlog";
+
+        return isFileUpload && f.isRequired === true && f.isActive !== false;
+      }
     );
 
     const documents = docFields.map((f) => {

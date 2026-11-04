@@ -160,7 +160,7 @@ export async function getCertificatePreview(
 export async function issueCertificate(
   payload: IssueCertificateRequest
 ): Promise<RTSIssuedCertificate> {
-  const response = await apiClient.post<unknown>("/rts-certificate/issue", payload, undefined, false);
+  const response = await apiClient.post<unknown>("/rts-certificate/issue", payload, undefined, true);
 
   if (!response.success || !response.data) {
     throw new Error(response.error || "Failed to issue certificate");

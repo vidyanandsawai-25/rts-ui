@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronUp, Clock, UserRoundPen, XCircle } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Badge, type BadgeVariant } from '@/components/common/Badge';
+import { BanknotesIcon } from '@heroicons/react/24/outline';
 
 export interface StageItem {
   id: number | string;
@@ -48,6 +49,14 @@ function isCorrectionRequiredStatus(status: string): boolean {
 
 function isPaymentStatus(status: string): boolean {
   return status.includes('payment');
+}
+
+function isCompletedPaymentStatus(status: string): boolean {
+  return (
+    status.includes('payment done') ||
+    status.includes('payment cleared') ||
+    status.includes('payment approved')
+  );
 }
 
 function getStageVisualState(
@@ -163,7 +172,9 @@ export function ApprovalStagesTimeline({
         const isCurrent = visualState === 'current';
         const isRejected = visualState === 'rejected';
         const isReturned = visualState === 'returned';
-        const isPaymentStage = isCurrent && isPaymentStatus(getNormalizedStatus(stage));
+        const normalizedStatus = getNormalizedStatus(stage);
+        const isPaymentStage = isCurrent && isPaymentStatus(normalizedStatus);
+        const isCompletedPaymentStage = isPaymentStage && isCompletedPaymentStatus(normalizedStatus);
         const stageKey = String(stage.id || idx);
         const isExpanded = Boolean(expandedStages[stageKey]);
         const displayName = cleanStageName(stage.stageName);
@@ -187,6 +198,12 @@ export function ApprovalStagesTimeline({
         } else if (isCompleted) {
           statusText = 'Passed';
           badgeVariant = 'success';
+        } else if (isCompletedPaymentStage) {
+          // The workflow remains at its post-approval payment checkpoint, but the
+          // API confirms its payment action has completed. Preserve the checkpoint
+          // card styling while presenting the authoritative payment result.
+          statusText = stage.status || 'Payment Done';
+          badgeVariant = 'success';
         } else if (isCurrent) {
           statusText = 'In Progress';
           badgeVariant = 'warning';
@@ -201,6 +218,8 @@ export function ApprovalStagesTimeline({
                 className={`z-10 mt-2 flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-all ${
                   isCompleted
                     ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
+                    : isCompletedPaymentStage
+                      ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
                     : isCurrent
                       ? 'animate-pulse bg-amber-500 text-white shadow-md ring-4 ring-amber-100'
                       : isRejected
@@ -210,7 +229,7 @@ export function ApprovalStagesTimeline({
                           : 'border border-slate-200 bg-slate-100 text-slate-400'
                 }`}
               >
-                {isCompleted ? <CheckCircle2 className="size-4 stroke-[2.5]" /> : isCurrent ? <Clock className="size-3.5 stroke-[2.5]" /> : isRejected ? <XCircle className="size-4 stroke-[2.5]" /> : <span>{stage.stageOrder || idx + 1}</span>}
+                {isCompleted ? <CheckCircle2 className="size-4 stroke-[2.5]" /> : isCompletedPaymentStage ? <BanknotesIcon className="size-3.5 stroke-[2.5]" /> : isCurrent ? <Clock className="size-3.5 stroke-[2.5]" /> : isRejected ? <XCircle className="size-4 stroke-[2.5]" /> : <span>{stage.stageOrder || idx + 1}</span>}
               </div>
               {idx < stages.length - 1 && (
                 <div

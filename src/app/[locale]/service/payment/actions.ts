@@ -1,5 +1,7 @@
 'use server';
 
+import { cookies } from 'next/headers';
+
 import {
   createPaymentOrder,
   verifyPayment,
@@ -41,6 +43,7 @@ import {
   type RTSBankLookup,
   type ReceiptCancellationLog,
 } from "@/lib/api/rts/rtspayment.service";
+import { getUserIdFromCookies } from '@/lib/utils/cookie';
 
 export async function createPaymentOrderAction(
   payload: CreatePaymentOrderPayload
@@ -174,7 +177,12 @@ export async function getClearanceStatsAction(): Promise<{
   error?: string;
 }> {
   try {
-    const data = await getClearanceStats();
+    const userId = getUserIdFromCookies(await cookies());
+    if (!userId) {
+      return { success: false, error: 'Authenticated user is required to fetch clearance statistics.' };
+    }
+
+    const data = await getClearanceStats(userId);
     return { success: true, data };
   } catch (err) {
     return {
