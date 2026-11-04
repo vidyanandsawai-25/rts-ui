@@ -33,6 +33,7 @@ interface RtsAdminDynamicFormPreviewProps {
   serviceName: string;
   fields: RtsFieldDefinitionApiItem[];
   locale: string;
+  startInEditMode?: boolean;
   onSave: (
     serviceId: string,
     payload: Omit<UpdateRtsFieldDefinitionFormPayload, 'updatedBy'>
@@ -111,6 +112,7 @@ export default function RtsAdminDynamicFormPreview({
   fields,
   locale,
   onSave,
+  startInEditMode = false,
 }: RtsAdminDynamicFormPreviewProps) {
   const t = useTranslations('rts');
   const { confirm } = useConfirm();
@@ -123,7 +125,7 @@ export default function RtsAdminDynamicFormPreview({
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(initialSections.map((section) => section.key))
   );
-  const [editMode, setEditMode] = useState(false);
+  const [editMode, setEditMode] = useState(startInEditMode);
   const [isSaving, setIsSaving] = useState(false);
   const [editingField, setEditingField] = useState<{
     sectionKey: string;

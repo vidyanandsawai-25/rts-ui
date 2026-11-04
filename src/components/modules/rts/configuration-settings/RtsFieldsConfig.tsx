@@ -4,7 +4,9 @@ import { useMemo } from "react";
 import { ArrowLeft, Form } from "lucide-react";
 import { Card, Select } from "@/components/common";
 import { Button } from "@/components/common/ActionButton";
+import { AddButton } from "@/components/common/ActionButtons";
 import RtsAdminDynamicFormPreview from "@/components/modules/rts/forms/admin/RtsAdminDynamicFormPreview";
+import RtsFieldServicePickerDrawer from "@/components/modules/rts/configuration-settings/RtsFieldServicePickerDrawer";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type {
@@ -40,6 +42,8 @@ export default function RtsFieldsConfig({ data, locale, updateForm }: RtsFieldsC
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const departmentId = searchParams.get("department") ?? "";
+  const isServicePickerOpen = searchParams.get("drawer") === "form-service-picker";
+  const isCreatingForm = searchParams.get("create") === "1" && data.fields.length === 0;
   const selectedService = data.services.find((service) => String(service.id) === data.selectedServiceId);
 
   const navigateWithParams = (updates: Record<string, string | null>) => {
@@ -71,6 +75,14 @@ export default function RtsFieldsConfig({ data, locale, updateForm }: RtsFieldsC
     () => data.serviceCards.filter((card) => !departmentId || String(card.departmentId) === departmentId),
     [data.serviceCards, departmentId]
   );
+  const servicesWithoutForms = useMemo(() => {
+    const configuredServiceIds = new Set(
+      data.serviceCards
+        .filter((card) => card.fieldCount > 0)
+        .map((card) => card.serviceId)
+    );
+    return data.services.filter((service) => !configuredServiceIds.has(service.id));
+  }, [data.serviceCards, data.services]);
 
   return (
     <div className="space-y-4">
@@ -88,6 +100,13 @@ export default function RtsFieldsConfig({ data, locale, updateForm }: RtsFieldsC
             )}
           </div>
         </div>
+        {!selectedService && (
+          <AddButton
+            label={t("fields.createForm")}
+            className="shrink-0"
+            onClick={() => navigateWithParams({ drawer: "form-service-picker", create: null })}
+          />
+        )}
       </Card>
 
       {selectedService ? (
@@ -98,7 +117,7 @@ export default function RtsFieldsConfig({ data, locale, updateForm }: RtsFieldsC
               size="sm"
               icon={ArrowLeft}
               className="min-w-24"
-              onClick={() => navigateWithParams({ serviceId: null })}
+              onClick={() => navigateWithParams({ serviceId: null, create: null, drawer: null })}
             >
               {t("fields.back")}
             </Button>
@@ -109,6 +128,7 @@ export default function RtsFieldsConfig({ data, locale, updateForm }: RtsFieldsC
             fields={data.fields}
             locale={locale}
             onSave={updateForm}
+            startInEditMode={isCreatingForm}
           />
         </>
       ) : (
@@ -123,7 +143,9 @@ export default function RtsFieldsConfig({ data, locale, updateForm }: RtsFieldsC
                 value={departmentId}
                 options={departmentOptions}
                 placeholder={t("fields.allDepartments")}
-                onChange={(_, value) => navigateWithParams({ department: value, serviceId: null })}
+                onChange={(_, value) =>
+                  navigateWithParams({ department: value, serviceId: null, create: null, drawer: null })
+                }
                 ariaLabel={t("fields.selectDepartment")}
               />
             </div>
@@ -134,7 +156,7 @@ export default function RtsFieldsConfig({ data, locale, updateForm }: RtsFieldsC
             <button
               key={card.serviceId}
               type="button"
-              onClick={() => navigateWithParams({ serviceId: String(card.serviceId) })}
+              onClick={() => navigateWithParams({ serviceId: String(card.serviceId), create: null, drawer: null })}
               className="group rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <div className="min-h-14">
@@ -162,6 +184,18 @@ export default function RtsFieldsConfig({ data, locale, updateForm }: RtsFieldsC
           </Card>
         </>
       )}
+
+      <RtsFieldServicePickerDrawer
+        open={isServicePickerOpen}
+        departments={data.departments}
+        services={servicesWithoutForms}
+        locale={locale}
+        initialDepartmentId={Number(departmentId) || undefined}
+        onClose={() => navigateWithParams({ drawer: null })}
+        onContinue={(serviceId) =>
+          navigateWithParams({ serviceId: String(serviceId), create: "1", drawer: null })
+        }
+      />
     </div>
   );
 }
