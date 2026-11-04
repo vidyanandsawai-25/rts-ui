@@ -66,7 +66,11 @@ import {
   getPaymentStatusAction,
 } from '@/app/[locale]/service/payment/actions';
 import type { RtsFeeEvaluationResult } from '@/types/rts/rts-rulemaster.types';
-import { buildFeeBreakdownLines, escapeFeeBreakdownHtml, type FeeBreakdownField } from '@/lib/utils/rts/fee-breakdown';
+import {
+  buildFeeBreakdownLines,
+  escapeFeeBreakdownHtml,
+  type FeeBreakdownField,
+} from '@/lib/utils/rts/fee-breakdown';
 import type { RtsApplicationResubmitContext } from '@/types/rts/rts-application.types';
 
 const MySwal = withReactContent(Swal);
@@ -226,7 +230,8 @@ export default function DynamicServiceFormClient({
           const options: Record<string, string> = {};
           for (const option of field.options || []) {
             const value = String(option.value ?? '').trim();
-            if (value) options[value.toLowerCase()] = getLocalizedLabelText(option.label, language) || value;
+            if (value)
+              options[value.toLowerCase()] = getLocalizedLabelText(option.label, language) || value;
           }
           fields.set(fieldDefinitionId, { label, options });
         }
@@ -411,18 +416,11 @@ export default function DynamicServiceFormClient({
     return isConditionMet(field?.showIf, formData);
   };
 
-  const isDeclarationStep = (step: any) => {
-    const id = String(step?.id ?? '').toLowerCase();
-    const en = String(step?.title?.en ?? '').toLowerCase();
-    return id.includes('declaration') || en.includes('declaration');
-  };
-
-  const sections = useMemo(() => {
-    const decl = (steps || []).filter((step: any) => isDeclarationStep(step));
-    const nonDecl = (steps || []).filter((step: any) => !isDeclarationStep(step));
-    const final = [...nonDecl, ...decl];
-    return final;
-  }, [steps]);
+  // The field-definition mapper has already ordered sections from the first
+  // displayOrder in each FieldGroup. Keep that persisted sequence intact;
+  // configuration (not a hard-coded declaration rule) decides where every
+  // section appears.
+  const sections = useMemo(() => steps || [], [steps]);
 
   useEffect(() => {
     sectionRefs.current = sectionRefs.current.slice(0, sections.length);
@@ -1272,7 +1270,8 @@ export default function DynamicServiceFormClient({
         'document-service-unavailable': 'errors.documentServiceUnavailable',
         'document-upload-failed': 'errors.documentUploadFallback',
       };
-      const messageKey = uploadErrorKeys[String(result?.errorCode)] ?? 'errors.documentUploadFallback';
+      const messageKey =
+        uploadErrorKeys[String(result?.errorCode)] ?? 'errors.documentUploadFallback';
       const message = t(messageKey);
 
       return {
@@ -1414,12 +1413,11 @@ export default function DynamicServiceFormClient({
               if (upRes.success && upRes.documentGuid) {
                 documentGuidByFieldDefinitionId[String(fieldDefId)] = upRes.documentGuid;
               } else {
-                throw new Error(
-                  upRes.error || t('errors.replacementDocumentUploadFailed')
-                );
+                throw new Error(upRes.error || t('errors.replacementDocumentUploadFailed'));
               }
             } else if (fileLatLogValue && getFileLatLogDocumentGuid(fileLatLogValue)) {
-              documentGuidByFieldDefinitionId[String(fieldDefId)] = getFileLatLogDocumentGuid(fileLatLogValue)!;
+              documentGuidByFieldDefinitionId[String(fieldDefId)] =
+                getFileLatLogDocumentGuid(fileLatLogValue)!;
             } else if (typeof val === 'string' && val.startsWith('guid:')) {
               documentGuidByFieldDefinitionId[String(fieldDefId)] = val.replace('guid:', '');
             } else {
@@ -1463,18 +1461,30 @@ export default function DynamicServiceFormClient({
               });
 
               if (!demandUpdate.success) {
-                console.error('Failed to refresh the payment demand after resubmission:', demandUpdate.error);
+                console.error(
+                  'Failed to refresh the payment demand after resubmission:',
+                  demandUpdate.error
+                );
               }
             } else if (!paymentStatus.success || !paymentStatus.data) {
-              console.error('Unable to confirm payment status after resubmission:', paymentStatus.error);
+              console.error(
+                'Unable to confirm payment status after resubmission:',
+                paymentStatus.error
+              );
             }
           } catch (paymentStatusError) {
             // The resubmission has already succeeded. Do not present it as failed
             // if the non-critical demand refresh cannot be completed.
-            console.error('Failed to refresh the payment demand after resubmission:', paymentStatusError);
+            console.error(
+              'Failed to refresh the payment demand after resubmission:',
+              paymentStatusError
+            );
           }
 
-          const appNo = res.items?.applicationNo?.trim() || resubmitApplicationNo || `RTS${resubmitApplicationId}`;
+          const appNo =
+            res.items?.applicationNo?.trim() ||
+            resubmitApplicationNo ||
+            `RTS${resubmitApplicationId}`;
           await MySwal.fire({
             icon: 'success',
             title: t('resubmit.successTitle'),
@@ -1556,7 +1566,9 @@ export default function DynamicServiceFormClient({
       const submittedApplicationId = Number(response?.items?.id);
       if (Number.isFinite(submittedApplicationId) && submittedApplicationId > 0) {
         try {
-          const demandCreation = await createPaymentDemandAction({ applicationId: submittedApplicationId });
+          const demandCreation = await createPaymentDemandAction({
+            applicationId: submittedApplicationId,
+          });
           if (demandCreation.success) {
             createdPaymentDemand = demandCreation.data ?? null;
           } else {
@@ -1666,10 +1678,9 @@ export default function DynamicServiceFormClient({
                  <p class="text-xs text-gray-500 font-medium">${escapeFeeBreakdownHtml(t(canPayImmediately ? 'submission.payNowOrLater' : 'submission.paymentAfterApproval'))}</p>
                </div>`,
           showCancelButton: canPayImmediately,
-          confirmButtonText:
-            canPayImmediately
-              ? `💳 ${t('actions.payGovernmentFee')}`
-              : `🔍 ${t('actions.trackApplication')}`,
+          confirmButtonText: canPayImmediately
+            ? `💳 ${t('actions.payGovernmentFee')}`
+            : `🔍 ${t('actions.trackApplication')}`,
           cancelButtonText: `🔍 ${t('actions.trackApplication')}`,
           confirmButtonColor: '#059669',
           cancelButtonColor: '#2563eb',
@@ -1792,7 +1803,9 @@ export default function DynamicServiceFormClient({
       language,
       (key, values) => t(`confirmation.fee.${key}`, values)
     );
-    const breakdownRows = breakdownLines.map((line) => `<li class="py-2.5 first:pt-0 last:pb-0">
+    const breakdownRows = breakdownLines
+      .map(
+        (line) => `<li class="py-2.5 first:pt-0 last:pb-0">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0 text-left">
           <p class="break-words text-xs font-semibold leading-snug text-slate-800">${escapeFeeBreakdownHtml(line.label)}</p>
@@ -1800,7 +1813,9 @@ export default function DynamicServiceFormClient({
         </div>
         <span class="shrink-0 text-xs font-extrabold text-slate-900">${money(toNonNegativeAmount(line.amount))}</span>
       </div>
-    </li>`).join('');
+    </li>`
+      )
+      .join('');
     const feeBillHtml =
       totalFee > 0
         ? `<section class="rounded-xl border border-slate-200 bg-white text-left shadow-sm">
@@ -2018,9 +2033,7 @@ export default function DynamicServiceFormClient({
                 }`}
               >
                 <ArrowLeft className="w-4 h-4 sm:mr-2" />
-                <span className="hidden sm:inline">
-                  {t('actions.back')}
-                </span>
+                <span className="hidden sm:inline">{t('actions.back')}</span>
               </button>
             </div>
 
@@ -2145,7 +2158,9 @@ export default function DynamicServiceFormClient({
                     <div
                       className={`text-[9px] lg:text-[10px] ${isErr ? 'text-red-500' : 'text-gray-500'}`}
                     >
-                      {isErr ? t('sections.pendingAction') : t('sections.section', { number: index + 1 })}
+                      {isErr
+                        ? t('sections.pendingAction')
+                        : t('sections.section', { number: index + 1 })}
                     </div>
                   </div>
                 </button>
@@ -2156,26 +2171,26 @@ export default function DynamicServiceFormClient({
 
         <main className="flex-1 overflow-y-auto p-2 sm:p-3 lg:p-4" ref={scrollContainerRef}>
           {isResubmitMode && (
-            <div className="mb-3 sm:mb-4 rounded-xl border-2 border-orange-300 bg-gradient-to-r from-orange-50 via-amber-50 to-orange-50 p-4 shadow-sm">
+            <div className="mb-3 sm:mb-4 rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 p-4 shadow-sm">
               <div className="flex items-start gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-600 text-white shadow-sm mt-0.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm mt-0.5">
                   <AlertCircle className="h-5 w-5" />
                 </div>
                 <div className="space-y-1.5 min-w-0 flex-1">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-black uppercase tracking-wide text-orange-950">
+                    <h3 className="text-xs font-black uppercase tracking-wide text-emerald-950">
                       {t('correction.officerRemark')}
                     </h3>
-                    <span className="text-[10px] font-bold text-orange-800 bg-orange-200/80 px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-200/80 px-2 py-0.5 rounded-full">
                       {t('correction.actionRequired')}
                     </span>
                   </div>
                   {officerRemark && (
-                    <div className="rounded-xl border border-orange-200 bg-white/95 p-3 text-xs text-orange-950 font-bold shadow-xs">
+                    <div className="rounded-xl border border-emerald-200 bg-white/95 p-3 text-xs text-emerald-950 font-bold shadow-xs">
                       “{officerRemark}”
                     </div>
                   )}
-                  <p className="text-[11px] font-medium text-orange-900 leading-relaxed">
+                  <p className="text-[11px] font-medium text-emerald-900 leading-relaxed">
                     {t('correction.description')}
                   </p>
                 </div>
@@ -2290,7 +2305,7 @@ export default function DynamicServiceFormClient({
         <div className="w-full px-4 sm:px-6 py-2">
           <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900">
-                <span className="font-medium">{t('feedback.payableGovernmentFee')} </span>
+              <span className="font-medium">{t('feedback.payableGovernmentFee')} </span>
               <span className="font-bold">
                 ₹{Number(feeEstimate?.payableAmount ?? serviceFees ?? 0).toFixed(2)}
               </span>
@@ -2298,7 +2313,9 @@ export default function DynamicServiceFormClient({
                 <span className="ml-1 text-emerald-700">{t('feedback.standardServiceFee')}</span>
               )}
               {feeEstimateError && (
-                <span className="ml-1 text-amber-700">{t('feedback.estimateConfirmedAtPayment')}</span>
+                <span className="ml-1 text-amber-700">
+                  {t('feedback.estimateConfirmedAtPayment')}
+                </span>
               )}
             </div>
             <div className="flex flex-row justify-end items-center gap-2 sm:gap-3">
@@ -2318,11 +2335,7 @@ export default function DynamicServiceFormClient({
               <button
                 onClick={handleSubmitRequest}
                 disabled={isSubmitting}
-                className={`flex items-center justify-center px-4 sm:px-6 py-1.5 rounded-md ${
-                  isResubmitMode
-                    ? 'bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700'
-                    : 'bg-gradient-to-r from-green-500 to-teal-600 hover:from-green-600 hover:to-teal-700'
-                } text-white shadow font-medium text-xs transition-all
+                className={`flex items-center justify-center px-4 sm:px-6 py-1.5 rounded-md bg-gradient-to-r from-green-500 to-teal-600 hover:from-green-600 hover:to-teal-700 text-white shadow font-medium text-xs transition-all
                 ${isSubmitting ? 'opacity-70 cursor-not-allowed pointer-events-none' : ''}`}
               >
                 {isSubmitting ? (
@@ -2334,7 +2347,9 @@ export default function DynamicServiceFormClient({
                   <>
                     <CheckCircle className="w-4 h-4 mr-1.5" />
                     <span>
-                      {isResubmitMode ? t('actions.updateAndResubmit') : t('actions.submitApplication')}
+                      {isResubmitMode
+                        ? t('actions.updateAndResubmit')
+                        : t('actions.submitApplication')}
                     </span>
                   </>
                 )}

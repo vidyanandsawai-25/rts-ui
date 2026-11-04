@@ -5,6 +5,9 @@ import type { PagedResponse } from "@/types/common.types";
 import type {
   RtsFieldDefinitionApiItem,
   RtsFieldDefinitionQueryParams,
+  RtsFieldDefinitionServiceCard,
+  RtsFieldDefinitionServiceCardQueryParams,
+  UpdateRtsFieldDefinitionFormPayload,
 } from "@/types/rts/field-definition.types";
 
 function buildUrl(params: RtsFieldDefinitionQueryParams = {}): string {
@@ -19,6 +22,61 @@ function buildUrl(params: RtsFieldDefinitionQueryParams = {}): string {
 
   const query = searchParams.toString();
   return `/RTSFieldDefinition${query ? `?${query}` : ""}`;
+}
+
+function buildServiceCardsUrl(params: RtsFieldDefinitionServiceCardQueryParams = {}): string {
+  const searchParams = new URLSearchParams();
+
+  if (params.DepartmentId !== undefined) searchParams.set("DepartmentId", String(params.DepartmentId));
+  if (params.ServiceId !== undefined) searchParams.set("ServiceId", String(params.ServiceId));
+  if (params.IsActive !== undefined) searchParams.set("IsActive", String(params.IsActive));
+  if (params.SearchTerm) searchParams.set("SearchTerm", params.SearchTerm);
+  if (params.SortBy) searchParams.set("SortBy", params.SortBy);
+  if (params.SortOrder) searchParams.set("SortOrder", params.SortOrder);
+  if (params.PageNumber !== undefined) searchParams.set("PageNumber", String(params.PageNumber));
+  if (params.PageSize !== undefined) searchParams.set("PageSize", String(params.PageSize));
+
+  const query = searchParams.toString();
+  return `/RTSFieldDefinition/service-cards${query ? `?${query}` : ""}`;
+}
+
+export async function getRtsFieldDefinitionServiceCards(
+  params: RtsFieldDefinitionServiceCardQueryParams = {}
+): Promise<PagedResponse<RtsFieldDefinitionServiceCard>> {
+  const response = await apiClient.get<PagedResponse<RtsFieldDefinitionServiceCard>>(
+    buildServiceCardsUrl(params),
+    { cache: "no-store" },
+    false
+  );
+
+  if (!response.success || !response.data) {
+    throw new Error(response.error || "Failed to fetch RTS field configuration service cards");
+  }
+
+  return response.data;
+}
+
+export async function updateRtsFieldDefinitionServiceForm(
+  serviceId: number,
+  payload: UpdateRtsFieldDefinitionFormPayload
+): Promise<RtsFieldDefinitionApiItem[]> {
+  const response = await apiClient.put<unknown>(
+    `/RTSFieldDefinition/service/${serviceId}/form`,
+    payload
+  );
+
+  const snapshot = response.data;
+  const fields = Array.isArray(snapshot)
+    ? snapshot
+    : snapshot && typeof snapshot === "object" && Array.isArray((snapshot as { items?: unknown }).items)
+      ? (snapshot as { items: RtsFieldDefinitionApiItem[] }).items
+      : null;
+
+  if (!response.success || !fields) {
+    throw new Error(response.error || "Failed to update RTS field form");
+  }
+
+  return fields;
 }
 
 export async function getRtsFieldDefinitions(

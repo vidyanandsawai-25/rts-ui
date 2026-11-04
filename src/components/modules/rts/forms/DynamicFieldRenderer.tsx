@@ -204,6 +204,21 @@ const SPAN_CLASS: Record<1 | 2 | 3 | 4, string> = {
   4: "col-span-1 sm:col-span-2 lg:col-span-4",
 };
 
+/**
+ * Dynamic forms normally use four desktop columns. Admin preview uses three,
+ * while preserving the same field-size intent for maps, uploads and textareas.
+ */
+function getSpanClass(span: 1 | 2 | 3 | 4, gridColumns: 3 | 4) {
+  if (gridColumns === 4) return SPAN_CLASS[span];
+
+  const threeColumnSpan = span === 4 ? 3 : span;
+  return {
+    1: "col-span-1",
+    2: "col-span-1 sm:col-span-2 lg:col-span-2",
+    3: "col-span-1 sm:col-span-2 lg:col-span-3",
+  }[threeColumnSpan];
+}
+
 function computeProofStatus(oc: boolean, cc: boolean, eb: boolean) {
   if (oc) return "Strong / Legal";
   if (cc && eb) return "Legal";
@@ -884,8 +899,10 @@ export default function DynamicFieldRenderer(props: {
     documentGuid?: string | null;
     documentName?: string | null;
   };
+  /** Number of desktop grid columns supplied by the parent form. Defaults to 4. */
+  gridColumns?: 3 | 4;
 }) {
-  const { field, lang, values, setValue, onChange, error, showError, existingDocument } = props;
+  const { field, lang, values, setValue, onChange, error, showError, existingDocument, gridColumns = 4 } = props;
   const updateValue: (id: string, value: any, field?: any) => void =
     setValue ??
     onChange ??
@@ -923,7 +940,7 @@ export default function DynamicFieldRenderer(props: {
         : shouldUseCompactSingleSpan
           ? 1
           : toSpan4((field as any).colSpan);
-  const wrapClass = SPAN_CLASS[span];
+  const wrapClass = getSpanClass(span, gridColumns);
   const placeholderValue = (field as any)?.placeholder;
   const placeholderText =
     typeof placeholderValue === "string" ? placeholderValue : t(placeholderValue as any, lang);

@@ -8,6 +8,55 @@ export interface RtsFieldDefinitionQueryParams {
   SearchTerm?: string;
 }
 
+export interface RtsFieldDefinitionServiceCardQueryParams {
+  DepartmentId?: number;
+  ServiceId?: number;
+  IsActive?: boolean;
+  SearchTerm?: string;
+  SortBy?: string;
+  SortOrder?: "asc" | "desc";
+  PageNumber?: number;
+  PageSize?: number;
+}
+
+/** A service that has at least one configured RTS form field. */
+export interface RtsFieldDefinitionServiceCard {
+  serviceId: number;
+  serviceName: string;
+  departmentId: number;
+  departmentName: string;
+  fieldCount: number;
+  activeFieldCount: number;
+  sectionCount: number;
+}
+
+export interface RtsFieldDefinitionFormField {
+  id?: number;
+  fieldCode: string;
+  fieldLabel: string;
+  fieldLabelLocal?: string | null;
+  fieldType: string;
+  optionsJson?: string | null;
+  isRequired: boolean;
+  displayOrder: number;
+  validationRules?: string | null;
+  defaultValue?: string | number | boolean | null;
+  minValue?: number | null;
+  maxValue?: number | null;
+  maxLength?: number | null;
+  isActive: boolean;
+}
+
+export interface RtsFieldDefinitionFormSection {
+  name: string;
+  fields: RtsFieldDefinitionFormField[];
+}
+
+export interface UpdateRtsFieldDefinitionFormPayload {
+  updatedBy?: number;
+  sections: RtsFieldDefinitionFormSection[];
+}
+
 export interface RtsFieldDefinitionApiItem {
   departmentId: number;
   serviceId: number;

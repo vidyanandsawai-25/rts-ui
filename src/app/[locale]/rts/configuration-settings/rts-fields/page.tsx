@@ -1,27 +1,30 @@
 import RtsFieldsConfig from "@/components/modules/rts/configuration-settings/RtsFieldsConfig";
 import {
-  deleteRtsFieldConfigAction,
   getRtsFieldConfigData,
-  saveRtsFieldConfigAction,
-  updateRtsFieldConfigAction,
+  updateRtsFieldConfigFormAction,
 } from "./actions";
 
 interface PageProps {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ serviceId?: string }>;
 }
 
-export default async function RtsFieldsPage({ params }: PageProps) {
+export default async function RtsFieldsPage({ params, searchParams }: PageProps) {
   const { locale } = await params;
-  const data = await getRtsFieldConfigData();
+  const { serviceId: serviceIdParam } = await searchParams;
+  const parsedServiceId = Number(serviceIdParam);
+  const selectedServiceId = Number.isInteger(parsedServiceId) && parsedServiceId > 0
+    ? parsedServiceId
+    : undefined;
+  const data = await getRtsFieldConfigData(selectedServiceId);
 
   return (
     <div className="w-full">
       <RtsFieldsConfig
+        key={data.selectedServiceId ?? "service-cards"}
         data={data}
         locale={locale}
-        saveField={saveRtsFieldConfigAction}
-        updateField={updateRtsFieldConfigAction}
-        deleteField={deleteRtsFieldConfigAction}
+        updateForm={updateRtsFieldConfigFormAction}
       />
     </div>
   );
