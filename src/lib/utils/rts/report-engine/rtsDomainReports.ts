@@ -64,6 +64,25 @@ function applyVisibleColumns<T>(columns: RtsReportColumn<T>[], visibleKeys?: str
   return columns.filter((col) => visibleKeys.includes(String(col.key)));
 }
 
+function formatPaymentStatus(status: unknown, isReceiptCancelled = false): string {
+  if (isReceiptCancelled) return 'Receipt Cancelled';
+
+  const normalized = String(status || '').trim().toUpperCase();
+  if (['SUCCESS', 'CLEARED', 'APPROVED'].includes(normalized)) return 'Approved';
+  if (normalized === 'PENDING_CLEARANCE') return 'Pending Clearance';
+  if (['BOUNCED', 'REJECTED', 'DISAPPROVED', 'FAILED', 'FAILURE'].includes(normalized)) return 'Bounced / Rejected';
+  if (['CANCELLED', 'CANCELED'].includes(normalized)) return 'Receipt Cancelled';
+  if (['IN_PROCESS', 'PROCESSING'].includes(normalized)) return 'In Process';
+  if (normalized === 'PENDING') return 'Pending';
+
+  return normalized
+    ? normalized
+      .toLowerCase()
+      .replace(/[_-]+/g, ' ')
+      .replace(/\b\w/g, (character) => character.toUpperCase())
+    : 'Pending';
+}
+
 /**
  * 1. RTS Applications Master Register Report Exporter
  */
@@ -320,7 +339,7 @@ export function exportRtsPaymentSettlement(
       key: 'approvalStatus',
       width: 16,
       align: 'center',
-      formatter: (val, row) => String(val || row.paymentStatus || 'PENDING').toUpperCase(),
+      formatter: (val, row) => formatPaymentStatus(val || row.paymentStatus, row.isReceiptCancelled),
     },
     {
       header: 'Remarks / Reason',
@@ -429,6 +448,13 @@ export function exportRtsCollections(
       formatter: (val) => String(val || '—'),
     },
     {
+      header: 'Collected By',
+      key: 'collectedBy',
+      width: 22,
+      align: 'left',
+      formatter: (val) => String(val || '—'),
+    },
+    {
       header: 'Payment Mode',
       key: 'paymentMode',
       width: 16,
@@ -461,7 +487,7 @@ export function exportRtsCollections(
       key: 'paymentStatus',
       width: 18,
       align: 'center',
-      formatter: (val, row) => (row.isReceiptCancelled ? 'CANCELLED' : String(val || 'PAID').toUpperCase()),
+      formatter: (val, row) => formatPaymentStatus(val, row.isReceiptCancelled),
     },
   ];
 

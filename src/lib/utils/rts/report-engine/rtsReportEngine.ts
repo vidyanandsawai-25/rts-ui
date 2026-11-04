@@ -318,20 +318,14 @@ export function exportRtsReportToCsv<T>(config: RtsReportConfig<T>): void {
 }
 
 /**
- * Opens a print-ready formatted corporate PDF report window and triggers printing/saving as PDF
+ * Sends a print-ready corporate report to a hidden iframe, then invokes the
+ * browser's Print / Save as PDF dialog without navigating the user away.
  */
 export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
   const { metadata, columns, data } = config;
   const { ulbName, ulbNameLocal } = getDynamicUlbInfo();
 
   const genDate = metadata.generatedAt || new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
-
-  const filterBadges = metadata.appliedFilters
-    ? Object.entries(metadata.appliedFilters)
-        .filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== 'All')
-        .map(([k, v]) => `<span class="badge"><strong>${k}:</strong> ${v}</span>`)
-        .join(' ')
-    : '';
 
   let totalAmountSum = 0;
   let hasAmount = false;
@@ -355,11 +349,17 @@ export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
           let formattedCell = String(val ?? '');
           const lower = formattedCell.toLowerCase();
           if (col.header.toLowerCase().includes('status')) {
-            if (lower === 'approved' || lower === 'cleared' || lower === 'success') {
+            if (lower.includes('approved') || lower.includes('cleared') || lower.includes('success')) {
               formattedCell = `<span class="status-pill status-approved">${formattedCell}</span>`;
-            } else if (lower === 'pending') {
+            } else if (lower.includes('pending') || lower.includes('process')) {
               formattedCell = `<span class="status-pill status-pending">${formattedCell}</span>`;
-            } else if (lower === 'rejected' || lower === 'bounced' || lower === 'cancelled') {
+            } else if (
+              lower.includes('rejected') ||
+              lower.includes('bounced') ||
+              lower.includes('disapproved') ||
+              lower.includes('cancelled') ||
+              lower.includes('canceled')
+            ) {
               formattedCell = `<span class="status-pill status-rejected">${formattedCell}</span>`;
             } else if (lower === 'reverted') {
               formattedCell = `<span class="status-pill status-reverted">${formattedCell}</span>`;
@@ -386,12 +386,6 @@ export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
         }).join('')}
        </tr>`
     : '';
-
-  const printWindow = window.open('', '_blank');
-  if (!printWindow) {
-    alert('Please allow popups to generate and print the PDF report.');
-    return;
-  }
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -438,27 +432,6 @@ export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
       font-weight: 700;
       color: #0f172a;
       margin-top: 6px;
-    }
-    .meta-box {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 8px 12px;
-      margin-bottom: 14px;
-      font-size: 11px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .badge {
-      display: inline-block;
-      background: #e2e8f0;
-      color: #1e293b;
-      padding: 2px 7px;
-      border-radius: 4px;
-      font-size: 10px;
-      margin-right: 4px;
     }
     table {
       width: 100%;
@@ -510,22 +483,10 @@ export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
       justify-content: space-between;
       margin-top: 20px;
     }
-    @media print {
-      body { padding: 0; }
-      .no-print { display: none !important; }
-    }
+    @media print { body { padding: 0; } }
   </style>
 </head>
 <body>
-  <div class="no-print" style="margin-bottom: 12px; display: flex; gap: 8px;">
-    <button onclick="window.print()" style="background: #173b73; color: white; border: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer;">
-      🖨️ Print / Save as PDF
-    </button>
-    <button onclick="window.close()" style="background: #e2e8f0; color: #334155; border: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer;">
-      Close
-    </button>
-  </div>
-
   <div class="header-banner">
     <div>
       <div class="corp-title">${ulbName}</div>
@@ -537,8 +498,6 @@ export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
       <div><strong>Date:</strong> ${genDate}</div>
     </div>
   </div>
-
-  ${filterBadges ? `<div class="meta-box"><div><strong>Applied Filters:</strong> ${filterBadges}</div></div>` : ''}
 
   <table>
     <thead>
@@ -555,18 +514,42 @@ export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
     <div>Confidential • ${ulbName} © ${new Date().getFullYear()}</div>
   </div>
 
-  <script>
-    window.onload = function() {
-      // Auto trigger print dialog
-      setTimeout(function() {
-        window.print();
-      }, 500);
-    };
-  </script>
 </body>
 </html>`;
 
-  printWindow.document.open();
-  printWindow.document.write(html);
-  printWindow.document.close();
+  const printFrame = document.createElement('iframe');
+  printFrame.setAttribute('aria-hidden', 'true');
+  printFrame.tabIndex = -1;
+  Object.assign(printFrame.style, {
+    position: 'fixed',
+    width: '1px',
+    height: '1px',
+    border: '0',
+    opacity: '0',
+    pointerEvents: 'none',
+    left: '-9999px',
+    top: '-9999px',
+  });
+
+  const removeFrame = () => {
+    window.setTimeout(() => printFrame.remove(), 0);
+  };
+
+  printFrame.addEventListener('load', () => {
+    const frameWindow = printFrame.contentWindow;
+    if (!frameWindow) {
+      removeFrame();
+      return;
+    }
+
+    frameWindow.addEventListener('afterprint', removeFrame, { once: true });
+    frameWindow.focus();
+    frameWindow.print();
+
+    // Some browsers do not fire `afterprint` when printing is cancelled.
+    window.setTimeout(removeFrame, 60_000);
+  }, { once: true });
+
+  printFrame.srcdoc = html;
+  document.body.appendChild(printFrame);
 }

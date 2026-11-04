@@ -5,6 +5,7 @@ import { getAllRtsServices } from '@/lib/api/rts/rtsservices.service';
 import {
   getBanks,
   getPaymentModes,
+  getPaymentStatusOptions,
   getPendingClearancePayments,
   type PendingClearanceItem,
   type PendingClearanceQuery,
@@ -21,6 +22,41 @@ import type { DepartmentSummaryReportItem } from '@/lib/utils/rts/report-engine/
 import { getAppealDashboardGrid } from '@/lib/api/rts/rtsappeal.service';
 import type { RTSAppealDashboardDetailsDto, RTSAppealQueryParameters } from '@/types/rts/appeal.types';
 
+export type RtsReportDomain =
+  | 'COLLECTIONS'
+  | 'APPLICATIONS'
+  | 'SLA_COMPLIANCE'
+  | 'APPEALS'
+  | 'SETTLEMENT'
+  | 'DEPARTMENT_SUMMARY';
+
+export interface RtsReportsQuery {
+  domain: RtsReportDomain;
+  departmentId?: number;
+  serviceId?: number;
+  status?: string;
+  mode?: string;
+  bankId?: string;
+  sla?: string;
+  search?: string;
+  datePreset?: string;
+  fromDate?: string;
+  toDate?: string;
+  pageNumber: number;
+  pageSize: number;
+}
+
+export interface RtsReportsPageData {
+  lookups: RtsReportsFilterOptions;
+  applicationRows: AdminApplicationGridRow[];
+  collectionItems: PendingClearanceItem[];
+  summaryItems: DepartmentSummaryReportItem[];
+  appealItems: RTSAppealDashboardDetailsDto[];
+  totalCount: number;
+  totalPages: number;
+  totalAmount: number;
+}
+
 function parseSlaDays(sla: string | number | undefined | null): number {
   if (typeof sla === 'number') return Number.isFinite(sla) ? Math.max(0, sla) : 0;
   if (!sla) return 0;
@@ -33,13 +69,20 @@ export interface RtsReportsFilterOptions {
   services: Array<{ id: number; serviceName: string; serviceNameLocal?: string | null; departmentId?: number }>;
   banks: Array<{ id: number; bankName: string; ifscCode?: string }>;
   paymentModes: Array<{ id: number; modeCode: string; modeNameEn: string; modeNameMr: string }>;
+  paymentStatuses: Array<{
+    id: number;
+    statusCode: string;
+    statusNameEn: string;
+    statusNameMr?: string | null;
+    badgeColor?: string | null;
+  }>;
 }
 
 /**
  * 1. Load initial lookups for filter bars
  */
 export async function getRtsReportsLookupsAction(): Promise<RtsReportsFilterOptions> {
-  const [departments, services, banks, modes] = await Promise.all([
+  const [departments, services, banks, modes, paymentStatuses] = await Promise.all([
     getAllRtsDepartments().catch((err) => {
       console.error('Error fetching departments for reports:', err);
       return [];
@@ -54,6 +97,10 @@ export async function getRtsReportsLookupsAction(): Promise<RtsReportsFilterOpti
     }),
     getPaymentModes().catch((err) => {
       console.error('Error fetching payment modes for reports:', err);
+      return [];
+    }),
+    getPaymentStatusOptions().catch((err) => {
+      console.error('Error fetching payment statuses for reports:', err);
       return [];
     }),
   ]);
@@ -81,6 +128,125 @@ export async function getRtsReportsLookupsAction(): Promise<RtsReportsFilterOpti
       modeNameEn: m.modeNameEn,
       modeNameMr: m.modeNameMr,
     })),
+    paymentStatuses: (paymentStatuses || [])
+      .filter((status) => status.isActive)
+      .map((status) => ({
+        id: status.id,
+        statusCode: status.statusCode,
+        statusNameEn: status.statusNameEn,
+        statusNameMr: status.statusNameMr,
+        badgeColor: status.badgeColor,
+      })),
+  };
+}
+
+/**
+ * Loads the report page snapshot on the server. The page passes a normalized
+ * URL query so a refresh, shared URL, or browser history navigation restores
+ * the same report view without requiring a client-side bootstrap request.
+ */
+export async function getRtsReportsPageDataAction(
+  query: RtsReportsQuery
+): Promise<RtsReportsPageData> {
+  const lookups = await getRtsReportsLookupsAction();
+  const departmentId = query.departmentId;
+  const serviceId = query.serviceId;
+  const status = query.status === 'CLEARED' ? 'SUCCESS' : query.status;
+  const fromDate = query.fromDate;
+  const toDate = query.toDate;
+  const pageNumber = query.pageNumber;
+  const pageSize = query.pageSize;
+
+  if (query.domain === 'COLLECTIONS' || query.domain === 'SETTLEMENT') {
+    const result = await getRtsCollectionsReportDataAction({
+      pageNumber,
+      pageSize,
+      departmentId,
+      serviceId,
+      paymentMode: query.mode,
+      statusCode: status,
+      fromDate,
+      toDate,
+      searchText: query.search,
+    });
+
+    return {
+      lookups,
+      applicationRows: [],
+      collectionItems: result.items,
+      summaryItems: [],
+      appealItems: [],
+      totalCount: result.totalCount,
+      totalPages: result.totalPages,
+      totalAmount: result.totalAmount,
+    };
+  }
+
+  if (query.domain === 'APPLICATIONS' || query.domain === 'SLA_COMPLIANCE') {
+    const departmentName = lookups.departments.find((department) => department.id === departmentId)?.departmentName;
+    const result = await getRtsApplicationsReportDataAction(
+      {
+        departmentId,
+        departmentName,
+        serviceId,
+        status,
+        fromDate,
+        toDate,
+        search: query.search,
+      },
+      pageNumber,
+      pageSize
+    );
+    const rows = query.domain === 'SLA_COMPLIANCE'
+      ? result.rows.filter((row) => {
+          if (query.sla === 'OVERDUE') return (row.overdueDays || 0) > 0;
+          if (query.sla === 'DUE_TODAY') return row.dueDays === 0 || row.remainingDays === 0;
+          if (query.sla === 'WITHIN_SLA') return !row.overdueDays || row.overdueDays <= 0;
+          return true;
+        })
+      : result.rows;
+
+    return {
+      lookups,
+      applicationRows: rows,
+      collectionItems: [],
+      summaryItems: [],
+      appealItems: [],
+      totalCount: result.totalCount,
+      totalPages: result.totalPages,
+      totalAmount: 0,
+    };
+  }
+
+  if (query.domain === 'DEPARTMENT_SUMMARY') {
+    const summaryItems = await getRtsDepartmentSummaryReportDataAction(departmentId, fromDate, toDate);
+    return {
+      lookups,
+      applicationRows: [],
+      collectionItems: [],
+      summaryItems,
+      appealItems: [],
+      totalCount: summaryItems.length,
+      totalPages: 1,
+      totalAmount: summaryItems.reduce((sum, item) => sum + (item.totalCollectionAmount || 0), 0),
+    };
+  }
+
+  const appeals = await getRtsAppealsReportDataAction({
+    pageNumber,
+    pageSize,
+    searchTerm: query.search,
+    appealStatus: status,
+  });
+  return {
+    lookups,
+    applicationRows: [],
+    collectionItems: [],
+    summaryItems: [],
+    appealItems: appeals.items,
+    totalCount: appeals.totalCount,
+    totalPages: appeals.totalPages,
+    totalAmount: 0,
   };
 }
 

@@ -1,4 +1,4 @@
-import RtsReportsCenterDashboard from '@/components/modules/rts/reports/RtsReportsCenterDashboard';
+import { redirect } from 'next/navigation';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -6,10 +6,5 @@ interface PageProps {
 
 export default async function RtsReportPage({ params }: PageProps) {
   const { locale } = await params;
-
-  return (
-    <div className="w-full">
-      <RtsReportsCenterDashboard locale={locale} />
-    </div>
-  );
+  redirect(`/${locale}/rts/dashboard/rts-reports`);
 }

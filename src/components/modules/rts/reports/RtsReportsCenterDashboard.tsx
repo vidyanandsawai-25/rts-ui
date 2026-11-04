@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, useTransition } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, useTransition } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
   FileText,
-  Eye,
   RefreshCw,
   Search,
   Building2,
@@ -21,9 +21,11 @@ import {
   CreditCard,
   ExternalLink,
   Scale,
+  CalendarDays,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Card } from '@/components/common';
+import { Button, Card, DatePicker, MasterTable, MultiSelect, Select, Tab, TabList, Tabs, type Column } from '@/components/common';
+import { FirstPageButton, LastPageButton, NextPageButton, PageNumberButton, PrevPageButton } from '@/components/common/ActionButtons';
 import RtsExportDropdown from '@/components/modules/rts/reports/RtsExportDropdown';
 import {
   exportRtsApplications,
@@ -36,27 +38,18 @@ import {
   type DepartmentSummaryReportItem,
 } from '@/lib/utils/rts/report-engine/rtsDomainReports';
 import {
-  getRtsReportsLookupsAction,
-  getRtsApplicationsReportDataAction,
   getAllApplicationsForExportAction,
-  getRtsCollectionsReportDataAction,
   getAllCollectionsForExportAction,
-  getRtsDepartmentSummaryReportDataAction,
-  getRtsAppealsReportDataAction,
   getAllAppealsForExportAction,
+  type RtsReportsPageData,
+  type RtsReportsQuery,
   type RtsReportsFilterOptions,
 } from '@/app/[locale]/rts/dashboard/rts-reports/actions';
 import type { AdminApplicationGridRow } from '@/app/[locale]/rts/dashboard/rts-applications/actions';
 import type { PendingClearanceItem } from '@/lib/api/rts/rtspayment.service';
 import type { RTSAppealDashboardDetailsDto } from '@/types/rts/appeal.types';
 
-export type ReportDomain =
-  | 'COLLECTIONS'
-  | 'APPLICATIONS'
-  | 'SLA_COMPLIANCE'
-  | 'APPEALS'
-  | 'SETTLEMENT'
-  | 'DEPARTMENT_SUMMARY';
+export type ReportDomain = RtsReportsQuery['domain'];
 
 interface ColumnDef {
   key: string;
@@ -66,65 +59,179 @@ interface ColumnDef {
   isNumeric?: boolean;
 }
 
-export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: string }) {
-  const [, startTransition] = useTransition();
+type DepartmentSummaryTableRow = DepartmentSummaryReportItem & Record<string, unknown>;
+type ReportTableRow = Record<string, unknown>;
+type PageToken = number | 'dots';
+
+function buildPagination(current: number, total: number): PageToken[] {
+  const pages: PageToken[] = [];
+  const window = 3;
+  const start = Math.max(1, current - Math.floor(window / 2));
+  const end = Math.min(total, start + window - 1);
+
+  if (start > 1) pages.push(1);
+  if (start > 2) pages.push('dots');
+
+  for (let page = start; page <= end; page += 1) pages.push(page);
+
+  if (end < total - 1) pages.push('dots');
+  if (end < total) pages.push(total);
+
+  return pages;
+}
+
+function ReportDateFilter({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const selected = value ? new Date(`${value}T00:00:00`) : undefined;
+
+  return (
+    <div className="relative">
+      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</label>
+      <div className="mt-1 flex items-center gap-1">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={CalendarDays}
+          className="w-full justify-between !text-xs"
+          iconPosition="right"
+          onClick={() => setIsOpen((current) => !current)}
+          aria-expanded={isOpen}
+        >
+          {value || 'YYYY-MM-DD'}
+        </Button>
+        {value && (
+          <Button
+            variant="ghost"
+            size="xs"
+            className="!px-2"
+            onClick={() => onChange('')}
+            aria-label={`Clear ${label}`}
+          >
+            ×
+          </Button>
+        )}
+      </div>
+      {isOpen && (
+        <div className="absolute left-0 z-50 mt-2">
+          <DatePicker
+            selected={selected}
+            onChange={(date) => {
+              const month = String(date.getMonth() + 1).padStart(2, '0');
+              const day = String(date.getDate()).padStart(2, '0');
+              onChange(`${date.getFullYear()}-${month}-${day}`);
+              setIsOpen(false);
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function RtsReportsCenterDashboard({
+  locale = 'mr',
+  initialQuery,
+  initialData,
+}: {
+  locale?: string;
+  initialQuery: RtsReportsQuery;
+  initialData: RtsReportsPageData;
+}) {
+  const [isNavigating, startTransition] = useTransition();
+  const router = useRouter();
+  const pathname = usePathname();
   const t = useTranslations('rts.reportsCenter');
   const isMr = locale === 'mr';
   const numLocale = isMr ? 'mr-IN' : 'en-IN';
 
   // 1. Report Domain Selection
-  const [activeDomain, setActiveDomain] = useState<ReportDomain>('COLLECTIONS');
+  const [activeDomain, setActiveDomain] = useState<ReportDomain>(initialQuery.domain);
 
   // 2. Filter Bar State
   const [showFilters, setShowFilters] = useState<boolean>(true);
-  const [selectedDeptId, setSelectedDeptId] = useState<string>('ALL');
-  const [selectedServiceId, setSelectedServiceId] = useState<string>('ALL');
-  const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
-  const [selectedMode, setSelectedMode] = useState<string>('ALL');
-  const [selectedBankId, setSelectedBankId] = useState<string>('ALL');
-  const [selectedSla, setSelectedSla] = useState<string>('ALL');
-  const [searchText, setSearchText] = useState<string>('');
-  const [datePreset, setDatePreset] = useState<string>('ALL');
-  const [fromDate, setFromDate] = useState<string>('');
-  const [toDate, setToDate] = useState<string>('');
+  const [selectedDeptId, setSelectedDeptId] = useState<string>(String(initialQuery.departmentId ?? 'ALL'));
+  const [selectedServiceId, setSelectedServiceId] = useState<string>(String(initialQuery.serviceId ?? 'ALL'));
+  const [selectedStatus, setSelectedStatus] = useState<string>(initialQuery.status ?? 'ALL');
+  const [selectedMode, setSelectedMode] = useState<string>(initialQuery.mode ?? 'ALL');
+  const [selectedBankId, setSelectedBankId] = useState<string>(initialQuery.bankId ?? 'ALL');
+  const [selectedSla, setSelectedSla] = useState<string>(initialQuery.sla ?? 'ALL');
+  const [searchText, setSearchText] = useState<string>(initialQuery.search ?? '');
+  const [datePreset, setDatePreset] = useState<string>(initialQuery.datePreset ?? 'ALL');
+  const [fromDate, setFromDate] = useState<string>(initialQuery.fromDate ?? '');
+  const [toDate, setToDate] = useState<string>(initialQuery.toDate ?? '');
 
   // 3. Grid Data States
-  const [applicationRows, setApplicationRows] = useState<AdminApplicationGridRow[]>([]);
-  const [collectionItems, setCollectionItems] = useState<PendingClearanceItem[]>([]);
-  const [summaryItems, setSummaryItems] = useState<DepartmentSummaryReportItem[]>([]);
-  const [appealItems, setAppealItems] = useState<RTSAppealDashboardDetailsDto[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(0);
-  const [totalAmount, setTotalAmount] = useState<number>(0);
-  const [pageNumber, setPageNumber] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(25);
-  const [totalPages, setTotalPages] = useState<number>(1);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [applicationRows, setApplicationRows] = useState<AdminApplicationGridRow[]>(initialData.applicationRows);
+  const [collectionItems, setCollectionItems] = useState<PendingClearanceItem[]>(initialData.collectionItems);
+  const [summaryItems, setSummaryItems] = useState<DepartmentSummaryReportItem[]>(initialData.summaryItems);
+  const [appealItems, setAppealItems] = useState<RTSAppealDashboardDetailsDto[]>(initialData.appealItems);
+  const [totalCount, setTotalCount] = useState<number>(initialData.totalCount);
+  const [totalAmount, setTotalAmount] = useState<number>(initialData.totalAmount);
+  const [pageNumber, setPageNumber] = useState<number>(initialQuery.pageNumber);
+  const [pageSize, setPageSize] = useState<number>(initialQuery.pageSize);
+  const [totalPages, setTotalPages] = useState<number>(initialData.totalPages);
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const routeQueryRef = useRef<RtsReportsQuery>(initialQuery);
 
   // 4. Sorting State
   const [sortKey, setSortKey] = useState<string>('');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
   // 5. Lookups
-  const [lookups, setLookups] = useState<RtsReportsFilterOptions>({
-    departments: [],
-    services: [],
-    banks: [],
-    paymentModes: [],
-  });
+  const [lookups, setLookups] = useState<RtsReportsFilterOptions>(initialData.lookups);
 
-  // Load Filter Lookups on Mount
   useEffect(() => {
-    async function loadLookups() {
-      try {
-        const res = await getRtsReportsLookupsAction();
-        setLookups(res);
-      } catch (err) {
-        console.error('Failed to load report lookups:', err);
-      }
-    }
-    loadLookups();
-  }, []);
+    routeQueryRef.current = initialQuery;
+    setActiveDomain(initialQuery.domain);
+    setSelectedDeptId(String(initialQuery.departmentId ?? 'ALL'));
+    setSelectedServiceId(String(initialQuery.serviceId ?? 'ALL'));
+    setSelectedStatus(initialQuery.status ?? 'ALL');
+    setSelectedMode(initialQuery.mode ?? 'ALL');
+    setSelectedBankId(initialQuery.bankId ?? 'ALL');
+    setSelectedSla(initialQuery.sla ?? 'ALL');
+    setSearchText(initialQuery.search ?? '');
+    setDatePreset(initialQuery.datePreset ?? 'ALL');
+    setFromDate(initialQuery.fromDate ?? '');
+    setToDate(initialQuery.toDate ?? '');
+    setPageNumber(initialQuery.pageNumber);
+    setPageSize(initialQuery.pageSize);
+    setLookups(initialData.lookups);
+    setApplicationRows(initialData.applicationRows);
+    setCollectionItems(initialData.collectionItems);
+    setSummaryItems(initialData.summaryItems);
+    setAppealItems(initialData.appealItems);
+    setTotalCount(initialData.totalCount);
+    setTotalPages(initialData.totalPages);
+    setTotalAmount(initialData.totalAmount);
+  }, [initialData, initialQuery]);
+
+  const replaceReportQuery = useCallback((changes: Partial<RtsReportsQuery>) => {
+    const nextQuery: RtsReportsQuery = { ...routeQueryRef.current, ...changes };
+    routeQueryRef.current = nextQuery;
+    const params = new URLSearchParams();
+    params.set('tab', nextQuery.domain);
+    if (nextQuery.departmentId) params.set('departmentId', String(nextQuery.departmentId));
+    if (nextQuery.serviceId) params.set('serviceId', String(nextQuery.serviceId));
+    if (nextQuery.status) params.set('status', nextQuery.status);
+    if (nextQuery.mode) params.set('mode', nextQuery.mode);
+    if (nextQuery.bankId) params.set('bankId', nextQuery.bankId);
+    if (nextQuery.sla) params.set('sla', nextQuery.sla);
+    if (nextQuery.search) params.set('search', nextQuery.search);
+    if (nextQuery.datePreset && nextQuery.datePreset !== 'ALL') params.set('datePreset', nextQuery.datePreset);
+    if (nextQuery.fromDate) params.set('fromDate', nextQuery.fromDate);
+    if (nextQuery.toDate) params.set('toDate', nextQuery.toDate);
+    if (nextQuery.pageNumber > 1) params.set('pageNumber', String(nextQuery.pageNumber));
+    if (nextQuery.pageSize !== 25) params.set('pageSize', String(nextQuery.pageSize));
+    startTransition(() => router.replace(`${pathname}?${params.toString()}`));
+  }, [pathname, router, startTransition]);
 
   // Filtered Services according to selected department
   const filteredServices = useMemo(() => {
@@ -144,8 +251,9 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
         { key: 'citizenName', label: t('columns.citizenName'), defaultVisible: true, align: 'left' },
         { key: 'departmentName', label: t('columns.departmentName'), defaultVisible: true, align: 'left' },
         { key: 'serviceName', label: t('columns.serviceName'), defaultVisible: true, align: 'left' },
+        { key: 'collectedBy', label: t('columns.collectedBy'), defaultVisible: true, align: 'left' },
         { key: 'paymentMode', label: t('columns.paymentMode'), defaultVisible: true, align: 'center' },
-        { key: 'totalAmount', label: t('columns.totalAmount'), defaultVisible: true, align: 'right', isNumeric: true },
+        { key: 'totalAmount', label: t('columns.totalAmount'), defaultVisible: true, align: "center", isNumeric: true },
         { key: 'bankName', label: t('columns.bankName'), defaultVisible: true, align: 'left' },
         { key: 'instrumentNo', label: t('columns.instrumentNo'), defaultVisible: false, align: 'center' },
         { key: 'paymentStatus', label: t('columns.paymentStatus'), defaultVisible: true, align: 'center' },
@@ -231,33 +339,18 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
     DEPARTMENT_SUMMARY: domainColumnsMap.DEPARTMENT_SUMMARY.filter((c) => c.defaultVisible).map((c) => c.key),
   });
 
-  const [isColumnDropdownOpen, setIsColumnDropdownOpen] = useState(false);
+  const handleVisibleColumnsChange = (nextColumns: string[]) => {
+    if (nextColumns.length < 2) {
+      toast.warning('At least 2 columns must remain visible.');
+      return;
+    }
 
-  const toggleColumnVisibility = (colKey: string) => {
-    setVisibleColumns((prev) => {
-      const currentList = prev[activeDomain];
-      if (currentList.includes(colKey)) {
-        if (currentList.length <= 2) {
-          toast.warning('At least 2 columns must remain visible.');
-          return prev;
-        }
-        return {
-          ...prev,
-          [activeDomain]: currentList.filter((k) => k !== colKey),
-        };
-      } else {
-        return {
-          ...prev,
-          [activeDomain]: [...currentList, colKey],
-        };
-      }
-    });
-  };
-
-  const handleSelectAllColumns = () => {
+    const selected = new Set(nextColumns);
     setVisibleColumns((prev) => ({
       ...prev,
-      [activeDomain]: domainColumnsMap[activeDomain].map((c) => c.key),
+      [activeDomain]: domainColumnsMap[activeDomain]
+        .map((column) => column.key)
+        .filter((columnKey) => selected.has(columnKey)),
     }));
   };
 
@@ -273,149 +366,44 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
     setDatePreset(preset);
     const today = new Date();
     const formatDateStr = (d: Date) => d.toISOString().split('T')[0];
+    let nextFromDate = '';
+    let nextToDate = '';
 
     if (preset === 'TODAY') {
       const todayStr = formatDateStr(today);
-      setFromDate(todayStr);
-      setToDate(todayStr);
+      nextFromDate = todayStr;
+      nextToDate = todayStr;
     } else if (preset === 'YESTERDAY') {
       const yest = new Date(today);
       yest.setDate(yest.getDate() - 1);
       const yestStr = formatDateStr(yest);
-      setFromDate(yestStr);
-      setToDate(yestStr);
+      nextFromDate = yestStr;
+      nextToDate = yestStr;
     } else if (preset === 'WEEK') {
       const past = new Date(today);
       past.setDate(past.getDate() - 7);
-      setFromDate(formatDateStr(past));
-      setToDate(formatDateStr(today));
+      nextFromDate = formatDateStr(past);
+      nextToDate = formatDateStr(today);
     } else if (preset === 'MONTH') {
       const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-      setFromDate(formatDateStr(startOfMonth));
-      setToDate(formatDateStr(today));
+      nextFromDate = formatDateStr(startOfMonth);
+      nextToDate = formatDateStr(today);
     } else if (preset === 'LAST_30') {
       const past = new Date(today);
       past.setDate(past.getDate() - 30);
-      setFromDate(formatDateStr(past));
-      setToDate(formatDateStr(today));
+      nextFromDate = formatDateStr(past);
+      nextToDate = formatDateStr(today);
     } else if (preset === 'QUARTER') {
       const quarterMonth = Math.floor(today.getMonth() / 3) * 3;
       const startOfQuarter = new Date(today.getFullYear(), quarterMonth, 1);
-      setFromDate(formatDateStr(startOfQuarter));
-      setToDate(formatDateStr(today));
-    } else if (preset === 'ALL') {
-      setFromDate('');
-      setToDate('');
+      nextFromDate = formatDateStr(startOfQuarter);
+      nextToDate = formatDateStr(today);
     }
+    setFromDate(nextFromDate);
+    setToDate(nextToDate);
     setPageNumber(1);
+    replaceReportQuery({ datePreset: preset, fromDate: nextFromDate || undefined, toDate: nextToDate || undefined, pageNumber: 1 });
   };
-
-  // 9. Load Report Data
-  const loadReportData = useCallback(() => {
-    setIsLoading(true);
-    startTransition(async () => {
-      try {
-        const deptIdNum = selectedDeptId !== 'ALL' ? Number(selectedDeptId) : undefined;
-        const svcIdNum = selectedServiceId !== 'ALL' ? Number(selectedServiceId) : undefined;
-
-        if (activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT') {
-          const res = await getRtsCollectionsReportDataAction({
-            pageNumber,
-            pageSize,
-            departmentId: deptIdNum,
-            serviceId: svcIdNum,
-            paymentMode: selectedMode !== 'ALL' ? selectedMode : undefined,
-            statusCode: selectedStatus !== 'ALL' ? selectedStatus : undefined,
-            fromDate: fromDate || undefined,
-            toDate: toDate || undefined,
-            searchText: searchText.trim() || undefined,
-          });
-
-          setCollectionItems(res.items);
-          setTotalCount(res.totalCount);
-          setTotalPages(res.totalPages);
-          setTotalAmount(res.totalAmount);
-        } else if (activeDomain === 'APPLICATIONS' || activeDomain === 'SLA_COMPLIANCE') {
-          const selectedDeptObj = lookups.departments.find((d) => d.id === deptIdNum);
-          const res = await getRtsApplicationsReportDataAction(
-            {
-              departmentId: deptIdNum,
-              departmentName: selectedDeptObj?.departmentName,
-              serviceId: svcIdNum,
-              status: selectedStatus !== 'ALL' ? selectedStatus : undefined,
-              fromDate: fromDate || undefined,
-              toDate: toDate || undefined,
-              search: searchText.trim() || undefined,
-            },
-            pageNumber,
-            pageSize
-          );
-
-          let filteredRows = res.rows;
-          if (activeDomain === 'SLA_COMPLIANCE') {
-            if (selectedSla === 'OVERDUE') {
-              filteredRows = filteredRows.filter((r) => (r.overdueDays || 0) > 0);
-            } else if (selectedSla === 'DUE_TODAY') {
-              filteredRows = filteredRows.filter((r) => r.dueDays === 0 || r.remainingDays === 0);
-            } else if (selectedSla === 'WITHIN_SLA') {
-              filteredRows = filteredRows.filter((r) => !r.overdueDays || r.overdueDays <= 0);
-            }
-          }
-
-          setApplicationRows(filteredRows);
-          setTotalCount(res.totalCount);
-          setTotalPages(res.totalPages);
-          setTotalAmount(0);
-        } else if (activeDomain === 'DEPARTMENT_SUMMARY') {
-          const res = await getRtsDepartmentSummaryReportDataAction(
-            deptIdNum,
-            fromDate || undefined,
-            toDate || undefined
-          );
-
-          setSummaryItems(res);
-          setTotalCount(res.length);
-          setTotalPages(1);
-          const totalRev = res.reduce((sum, item) => sum + (item.totalCollectionAmount || 0), 0);
-          setTotalAmount(totalRev);
-        } else if (activeDomain === 'APPEALS') {
-          const res = await getRtsAppealsReportDataAction({
-            pageNumber,
-            pageSize,
-            searchTerm: searchText.trim() || undefined,
-            appealStatus: selectedStatus !== 'ALL' ? selectedStatus : undefined,
-          });
-
-          setAppealItems(res.items);
-          setTotalCount(res.totalCount);
-          setTotalPages(res.totalPages);
-          setTotalAmount(0);
-        }
-      } catch (err) {
-        console.error('Error fetching RTS report data:', err);
-        toast.error('Failed to load report data.');
-      } finally {
-        setIsLoading(false);
-      }
-    });
-  }, [
-    activeDomain,
-    pageNumber,
-    pageSize,
-    selectedDeptId,
-    selectedServiceId,
-    selectedStatus,
-    selectedMode,
-    selectedSla,
-    searchText,
-    fromDate,
-    toDate,
-    lookups.departments,
-  ]);
-
-  useEffect(() => {
-    loadReportData();
-  }, [loadReportData]);
 
   // Reset Filters
   const handleResetFilters = () => {
@@ -430,6 +418,19 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
     setFromDate('');
     setToDate('');
     setPageNumber(1);
+    replaceReportQuery({
+      departmentId: undefined,
+      serviceId: undefined,
+      status: undefined,
+      mode: undefined,
+      bankId: undefined,
+      sla: undefined,
+      search: undefined,
+      datePreset: undefined,
+      fromDate: undefined,
+      toDate: undefined,
+      pageNumber: 1,
+    });
   };
 
   // Count Active Filters
@@ -642,6 +643,190 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
     }
   };
 
+  const departmentSummaryColumns = useMemo<Column<DepartmentSummaryTableRow>[]>(
+    () =>
+      domainColumnsMap.DEPARTMENT_SUMMARY
+        .filter((column) => visibleColumns.DEPARTMENT_SUMMARY.includes(column.key))
+        .map((column) => ({
+          key: column.key,
+          label: (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="!h-auto !p-0 !text-inherit hover:!bg-transparent"
+              onClick={() => handleSort(column.key)}
+              icon={ArrowUpDown}
+              iconPosition="right"
+            >
+              {column.label}
+            </Button>
+          ),
+          align: column.align,
+          headerClassName: '!text-white',
+          cellClassName: 'text-xs',
+          render: (value, row, index) => {
+            switch (column.key) {
+              case 'srNo':
+                return <span className="font-mono font-bold text-slate-500">{index + 1}</span>;
+              case 'departmentName':
+                return <span className="font-bold text-slate-800">{isMr && row.departmentNameLocal ? row.departmentNameLocal : row.departmentName}</span>;
+              case 'serviceName':
+                return <span className="text-slate-700">{isMr && row.serviceNameLocal ? row.serviceNameLocal : row.serviceName}</span>;
+              case 'approvedCount':
+                return <span className="font-mono font-bold text-emerald-700">{Number(value || 0).toLocaleString(numLocale)}</span>;
+              case 'pendingCount':
+                return <span className="font-mono font-bold text-amber-700">{Number(value || 0).toLocaleString(numLocale)}</span>;
+              case 'rejectedCount':
+                return <span className="font-mono font-bold text-rose-700">{Number(value || 0).toLocaleString(numLocale)}</span>;
+              case 'overdueCount':
+                return <span className="font-mono font-bold text-orange-700">{Number(value || 0).toLocaleString(numLocale)}</span>;
+              case 'approvedPercentage':
+                return <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">{Number(value || 0)}%</span>;
+              case 'slaAdherencePercentage':
+                return <span className="font-bold text-slate-800">{Number(value || 0)}%</span>;
+              case 'totalCollectionAmount':
+                return <span className="font-mono font-black text-slate-900">₹{Number(value || 0).toLocaleString(numLocale, { minimumFractionDigits: 2 })}</span>;
+              default:
+                return <span className="font-mono font-bold text-slate-800">{Number(value || 0).toLocaleString(numLocale)}</span>;
+            }
+          },
+        })),
+    [domainColumnsMap.DEPARTMENT_SUMMARY, isMr, numLocale, visibleColumns.DEPARTMENT_SUMMARY]
+  );
+
+  const reportTableRows = useMemo<ReportTableRow[]>(() => {
+    if (activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT') {
+      return collectionItems as unknown as ReportTableRow[];
+    }
+    if (activeDomain === 'APPEALS') return appealItems as unknown as ReportTableRow[];
+    return applicationRows as unknown as ReportTableRow[];
+  }, [activeDomain, appealItems, applicationRows, collectionItems]);
+
+  const reportTableColumns = useMemo<Column<ReportTableRow>[]>(() => {
+    const renderSortableLabel = (column: ColumnDef) => (
+      <Button
+        variant="ghost"
+        size="xs"
+        className="!h-auto !p-0 !text-inherit hover:!bg-transparent"
+        onClick={() => handleSort(column.key)}
+        icon={ArrowUpDown}
+        iconPosition="right"
+      >
+        {column.label}
+      </Button>
+    );
+
+    return domainColumnsMap[activeDomain]
+      .filter((column) => visibleColumns[activeDomain].includes(column.key))
+      .map((column) => ({
+        key: column.key,
+        label: renderSortableLabel(column),
+        align: column.align,
+        headerClassName: '!text-white',
+        cellClassName: 'text-xs',
+        render: (_value, rawRow, index) => {
+          if (activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT') {
+            const row = rawRow as unknown as PendingClearanceItem;
+            switch (column.key) {
+              case 'srNo':
+              case 'transactionId':
+                return <span className="font-mono font-bold text-slate-500">{(pageNumber - 1) * pageSize + index + 1}</span>;
+              case 'receiptNo':
+                return <span className="font-mono font-bold text-[#173B73]">{row.receiptNo || '—'}</span>;
+              case 'createdDate':
+                return <span className="text-slate-600">{formatDate(row.createdDate)}</span>;
+              case 'applicationNo':
+                return <><div className="font-mono font-bold text-slate-800">{row.applicationNo || '—'}</div>{row.demandNo && <div className="text-[10px] font-medium text-teal-700">{row.demandNo}</div>}</>;
+              case 'citizenName':
+                return <span className="font-medium text-slate-800">{row.citizenName || '—'}</span>;
+              case 'departmentName':
+                return <span className="text-slate-600">{isMr && row.departmentNameLocal ? row.departmentNameLocal : row.departmentName || '—'}</span>;
+              case 'serviceName':
+                return <span className="font-medium text-slate-700">{isMr && row.serviceNameLocal ? row.serviceNameLocal : row.serviceName || '—'}</span>;
+              case 'collectedBy':
+                return <span className="text-slate-600">{row.collectedBy || '—'}</span>;
+              case 'paymentMode':
+                return <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">{formatPaymentMode(row.paymentMode)}</span>;
+              case 'totalAmount':
+                return <span className="font-mono font-black text-slate-900">₹{Number(row.totalAmount || 0).toLocaleString(numLocale, { minimumFractionDigits: 2 })}</span>;
+              case 'bankName':
+                return <span className="text-slate-600">{row.bankName || t('paymentModes.cash')}</span>;
+              case 'instrumentNo':
+                return <span className="font-mono text-slate-600">{row.instrumentNo || '—'}</span>;
+              case 'instrumentDate':
+                return <span className="text-slate-600">{formatDate(row.instrumentDate)}</span>;
+              case 'clearanceDate':
+                return <span className="text-slate-600">{formatDate(row.clearanceDate)}</span>;
+              case 'approvalStatus':
+                return renderStatusBadge(row.approvalStatus || row.paymentStatus);
+              case 'paymentStatus':
+                return renderStatusBadge(row.isReceiptCancelled ? 'Cancelled' : row.paymentStatus);
+              case 'remarks':
+                return <span className="block max-w-xs truncate text-slate-500">{row.remarks || '—'}</span>;
+              default:
+                return '—';
+            }
+          }
+
+          if (activeDomain === 'APPEALS') {
+            const row = rawRow as unknown as RTSAppealDashboardDetailsDto;
+            switch (column.key) {
+              case 'srNo': return <span className="font-mono font-bold text-slate-500">{(pageNumber - 1) * pageSize + index + 1}</span>;
+              case 'appealNo': return <span className="font-mono font-bold text-blue-700">{row.appealNo || (row.id ? `APP-${row.id}` : '—')}</span>;
+              case 'applicationNo': return <span className="font-mono font-bold text-slate-700">{row.applicationNo || `RTS${row.applicationId}`}</span>;
+              case 'applicantName': return <span className="font-medium text-slate-800">{row.applicantName || '—'}</span>;
+              case 'departmentName': return <span className="text-slate-600">{row.departmentName || '—'}</span>;
+              case 'serviceName': return <span className="font-medium text-slate-700">{row.serviceName || '—'}</span>;
+              case 'appealLevel': return <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${row.appealLevel === 2 ? 'border-purple-200 bg-purple-50 text-purple-700' : 'border-blue-200 bg-blue-50 text-blue-700'}`}>{row.appealLevelDisplay || (row.appealLevel === 2 ? '2nd Appeal' : '1st Appeal')}</span>;
+              case 'appealTypeName': return <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">{row.appealTypeName || '—'}</span>;
+              case 'createdDate': return <span className="font-mono text-xs text-slate-600">{formatDate(row.filingDate)}</span>;
+              case 'appealStatus': return renderStatusBadge(row.appealStatus || 'Submitted');
+              case 'delayCondonation': return row.isDelayed ? <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">{isMr ? 'कलम १८ आवश्यक' : 'Sec 18 Req'}</span> : <span className="text-xs text-slate-400">—</span>;
+              case 'actionRemarks': return <span className="block max-w-xs truncate text-xs text-slate-600">{row.actionRemarks || '—'}</span>;
+              default: return '—';
+            }
+          }
+
+          const row = rawRow as unknown as AdminApplicationGridRow;
+          switch (column.key) {
+            case 'id': return <span className="font-mono font-bold text-slate-500">{(pageNumber - 1) * pageSize + index + 1}</span>;
+            case 'applicationNo': return <span className="font-mono font-bold text-[#173B73]">{row.applicationNo || `RTS${row.applicationId}`}</span>;
+            case 'applicationDate': return <span className="text-slate-600">{formatDate(row.applicationDate)}</span>;
+            case 'applicantName': return <span className="font-medium text-slate-800">{row.applicantName || '—'}</span>;
+            case 'departmentName': return <span className="text-slate-600">{isMr && row.departmentNameLocal ? row.departmentNameLocal : row.departmentName || '—'}</span>;
+            case 'serviceName': return <span className="font-medium text-slate-700">{isMr && row.serviceNameLocal ? row.serviceNameLocal : row.serviceName || '—'}</span>;
+            case 'currentStatus': return renderStatusBadge(row.currentStatus);
+            case 'assignedTo': return <span className="text-slate-600">{row.assignedToName || row.assignedTo || '—'}</span>;
+            case 'expectedSlaDays': return <span className="font-mono text-slate-700">{row.expectedSlaDays || 7}</span>;
+            case 'remainingDays': return row.overdueDays && row.overdueDays > 0 ? <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">{row.overdueDays} {t('table.daysOverdue')}</span> : row.dueDays === 0 || row.remainingDays === 0 ? <span className="rounded border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700">{t('table.dueToday')}</span> : <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{row.remainingDays ?? 0} {t('table.daysLeft')}</span>;
+            case 'overdueDays': return row.overdueDays && row.overdueDays > 0 ? <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">{row.overdueDays} {t('table.breached')}</span> : <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{t('table.compliant')}</span>;
+            case 'propertyNo': return <span className="font-mono text-slate-600">{row.propertyNo || row.upicId || '—'}</span>;
+            case 'remarks': return <span className="block max-w-xs truncate text-slate-500">{row.remarks || '—'}</span>;
+            default: return '—';
+          }
+        },
+      }));
+  }, [activeDomain, domainColumnsMap, isMr, numLocale, pageNumber, pageSize, visibleColumns]);
+
+  const dateScopeLabel =
+    datePreset === 'ALL'
+      ? t('kpi.allHistory')
+      : datePreset === 'CUSTOM'
+        ? [fromDate, toDate].filter(Boolean).join(' – ') || t('kpi.allHistory')
+        : ({
+          TODAY: t('filters.today'),
+          YESTERDAY: t('filters.yesterday'),
+          WEEK: t('filters.week'),
+          MONTH: t('filters.month'),
+          LAST_30: t('filters.last30'),
+          QUARTER: t('filters.quarter'),
+        }[datePreset] ?? t('kpi.allHistory'));
+
+  const paginationPages = useMemo(
+    () => buildPagination(pageNumber, Math.max(1, totalPages)),
+    [pageNumber, totalPages]
+  );
+
   return (
     <div className="space-y-4 pb-12">
       {/* 1. Header Card - Official Banner */}
@@ -698,18 +883,6 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
             </Link>
           </div>
 
-          {/* Refresh Button */}
-          <button
-            type="button"
-            onClick={loadReportData}
-            disabled={isLoading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60"
-            title={t('filters.resetAll')}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 text-slate-500 ${isLoading ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">{t('filters.done')}</span>
-          </button>
-
           {/* Export Dropdown */}
           <RtsExportDropdown
             onExport={handleExport}
@@ -717,8 +890,8 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
               activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT'
                 ? collectionItems.length
                 : activeDomain === 'DEPARTMENT_SUMMARY'
-                ? summaryItems.length
-                : applicationRows.length
+                  ? summaryItems.length
+                  : applicationRows.length
             }
             totalFilteredCount={totalCount}
             isLoading={isExporting}
@@ -728,106 +901,110 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
       </Card>
 
       {/* 2. Report Domain Switcher (6 Major Report Categories - 100% localized) */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {[
-          {
-            id: 'COLLECTIONS' as ReportDomain,
-            label: t('tabs.collections'),
-            sub: t('tabs.collectionsSub'),
-            icon: IndianRupee,
-            badge: activeDomain === 'COLLECTIONS' ? totalCount : null,
-            color: 'text-emerald-700 bg-emerald-50 border-emerald-200',
-            activeClass: 'border-emerald-600 bg-white ring-2 ring-emerald-500/20 text-emerald-900',
-          },
-          {
-            id: 'APPLICATIONS' as ReportDomain,
-            label: t('tabs.applications'),
-            sub: t('tabs.applicationsSub'),
-            icon: FileText,
-            badge: activeDomain === 'APPLICATIONS' ? totalCount : null,
-            color: 'text-blue-700 bg-blue-50 border-blue-200',
-            activeClass: 'border-blue-600 bg-white ring-2 ring-blue-500/20 text-blue-900',
-          },
-          {
-            id: 'SLA_COMPLIANCE' as ReportDomain,
-            label: t('tabs.sla'),
-            sub: t('tabs.slaSub'),
-            icon: Clock,
-            badge: activeDomain === 'SLA_COMPLIANCE' ? totalCount : null,
-            color: 'text-amber-700 bg-amber-50 border-amber-200',
-            activeClass: 'border-amber-600 bg-white ring-2 ring-amber-500/20 text-amber-900',
-          },
-          {
-            id: 'SETTLEMENT' as ReportDomain,
-            label: t('tabs.settlement'),
-            sub: t('tabs.settlementSub'),
-            icon: CreditCard,
-            badge: activeDomain === 'SETTLEMENT' ? totalCount : null,
-            color: 'text-indigo-700 bg-indigo-50 border-indigo-200',
-            activeClass: 'border-indigo-600 bg-white ring-2 ring-indigo-500/20 text-indigo-900',
-          },
-          {
-            id: 'DEPARTMENT_SUMMARY' as ReportDomain,
-            label: t('tabs.departmentSummary'),
-            sub: t('tabs.departmentSummarySub'),
-            icon: Building2,
-            badge: activeDomain === 'DEPARTMENT_SUMMARY' ? summaryItems.length : null,
-            color: 'text-purple-700 bg-purple-50 border-purple-200',
-            activeClass: 'border-purple-600 bg-white ring-2 ring-purple-500/20 text-purple-900',
-          },
-          {
-            id: 'APPEALS' as ReportDomain,
-            label: t('tabs.appeals'),
-            sub: t('tabs.appealsSub'),
-            icon: Scale,
-            badge: activeDomain === 'APPEALS' ? totalCount : null,
-            color: 'text-amber-800 bg-amber-50 border-amber-300',
-            activeClass: 'border-amber-600 bg-white ring-2 ring-amber-500/20 text-amber-950',
-          },
-        ].map((domain) => {
-          const isActive = activeDomain === domain.id;
-          const IconComponent = domain.icon;
-          return (
-            <button
-              key={domain.id}
-              type="button"
-              onClick={() => {
-                setActiveDomain(domain.id);
-                setPageNumber(1);
-              }}
-              className={`flex flex-col items-start p-3.5 rounded-xl border text-left transition-all ${
-                isActive
-                  ? domain.activeClass + ' shadow-sm'
-                  : 'border-slate-200 bg-white hover:bg-slate-50/80 text-slate-600'
-              }`}
-            >
-              <div className="flex w-full items-center justify-between">
-                <div
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
-                    isActive ? domain.color : 'bg-slate-100 text-slate-500 border-slate-200'
+      <Tabs
+        value={activeDomain}
+        onChange={(value) => {
+          const domain = value as ReportDomain;
+          setActiveDomain(domain);
+          setPageNumber(1);
+          replaceReportQuery({ domain, pageNumber: 1 });
+        }}
+        variant="pills"
+        size="sm"
+      >
+        <TabList
+          scrollable={false}
+          className="!flex !flex-wrap !items-stretch !gap-2 !overflow-visible !rounded-none !bg-transparent !p-0"
+        >
+          {[
+            {
+              id: 'COLLECTIONS' as ReportDomain,
+              label: t('tabs.collections'),
+              sub: t('tabs.collectionsSub'),
+              icon: IndianRupee,
+              color: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+              activeClass: '!border-emerald-600 !bg-white !ring-2 !ring-emerald-500/20 !text-emerald-900',
+            },
+            {
+              id: 'APPLICATIONS' as ReportDomain,
+              label: t('tabs.applications'),
+              sub: t('tabs.applicationsSub'),
+              icon: FileText,
+              color: 'text-blue-700 bg-blue-50 border-blue-200',
+              activeClass: '!border-blue-600 !bg-white !ring-2 !ring-blue-500/20 !text-blue-900',
+            },
+            {
+              id: 'SLA_COMPLIANCE' as ReportDomain,
+              label: t('tabs.sla'),
+              sub: t('tabs.slaSub'),
+              icon: Clock,
+              color: 'text-amber-700 bg-amber-50 border-amber-200',
+              activeClass: '!border-amber-600 !bg-white !ring-2 !ring-amber-500/20 !text-amber-900',
+            },
+            {
+              id: 'SETTLEMENT' as ReportDomain,
+              label: t('tabs.settlement'),
+              sub: t('tabs.settlementSub'),
+              icon: CreditCard,
+              color: 'text-indigo-700 bg-indigo-50 border-indigo-200',
+              activeClass: '!border-indigo-600 !bg-white !ring-2 !ring-indigo-500/20 !text-indigo-900',
+            },
+            {
+              id: 'DEPARTMENT_SUMMARY' as ReportDomain,
+              label: t('tabs.departmentSummary'),
+              sub: t('tabs.departmentSummarySub'),
+              icon: Building2,
+              color: 'text-purple-700 bg-purple-50 border-purple-200',
+              activeClass: '!border-purple-600 !bg-white !ring-2 !ring-purple-500/20 !text-purple-900',
+            },
+            {
+              id: 'APPEALS' as ReportDomain,
+              label: t('tabs.appeals'),
+              sub: t('tabs.appealsSub'),
+              icon: Scale,
+              color: 'text-amber-800 bg-amber-50 border-amber-300',
+              activeClass: '!border-amber-600 !bg-white !ring-2 !ring-amber-500/20 !text-amber-950',
+            },
+          ].map((domain) => {
+            const isActive = activeDomain === domain.id;
+            const IconComponent = domain.icon;
+            return (
+              <Tab
+                key={domain.id}
+                value={domain.id}
+                title={`${domain.label} — ${domain.sub}`}
+                className={`!flex !w-auto !flex-none !items-center !justify-start !gap-3 !rounded-xl !border !p-3 !text-left !transition-all ${isActive
+                    ? domain.activeClass + ' !shadow-sm'
+                    : '!border-slate-200 !bg-white !text-slate-600 hover:!bg-slate-50/80'
                   }`}
-                >
-                  <IconComponent className="h-4 w-4" />
-                </div>
-                {typeof domain.badge === 'number' && !isNaN(domain.badge) && (
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                    {domain.badge.toLocaleString(numLocale)}
+              >
+                <span className="flex items-center gap-3">
+                  <span
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${isActive ? domain.color : 'bg-slate-100 text-slate-500 border-slate-200'
+                      }`}
+                  >
+                    <IconComponent className="h-4 w-4" />
                   </span>
-                )}
-              </div>
-              <span className="mt-2.5 block text-xs font-extrabold tracking-tight text-slate-800">
-                {domain.label}
-              </span>
-              <span className="text-[10px] text-slate-500">{domain.sub}</span>
-            </button>
-          );
-        })}
-      </div>
+                  <span>
+                    <span className="block whitespace-nowrap text-xs font-extrabold tracking-tight text-slate-800">
+                      {domain.label}
+                    </span>
+                    <span className="mt-0.5 block whitespace-nowrap text-[10px] text-slate-500">{domain.sub}</span>
+                  </span>
+                </span>
+              </Tab>
+            );
+          })}
+        </TabList>
+      </Tabs>
 
       {/* 3. KPI Highlights Bar for Current Domain */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-2.5">
+        <Card
+          padding="none"
+          className="relative overflow-hidden rounded-xl border border-slate-200 border-l-[4px] border-l-[#2563EB] bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             {t('kpi.totalRecords')}
           </p>
           <p className="mt-1 font-mono text-2xl font-black text-slate-800">
@@ -836,11 +1013,14 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
           <p className="mt-0.5 text-[10px] text-slate-500">
             {t('kpi.matchingFilters')}
           </p>
-        </div>
+        </Card>
 
         {totalAmount > 0 && (
-          <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5 shadow-sm">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">
+          <Card
+            padding="none"
+            className="relative overflow-hidden rounded-xl border border-slate-200 border-l-[4px] border-l-[#10B981] bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+          >
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               {t('kpi.totalRevenue')}
             </p>
             <p className="mt-1 font-mono text-2xl font-black text-emerald-800">
@@ -849,149 +1029,141 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
             <p className="mt-0.5 text-[10px] text-emerald-600">
               {t('kpi.revenueSub')}
             </p>
-          </div>
+          </Card>
         )}
 
-        <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3.5 shadow-sm">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+        <Card
+          padding="none"
+          className="relative overflow-hidden rounded-xl border border-slate-200 border-l-[4px] border-l-[#2563EB] bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             {t('kpi.activeDepartment')}
           </p>
           <p className="mt-1 text-sm font-bold truncate text-blue-900">
             {selectedDeptId === 'ALL'
               ? t('kpi.allDepartments')
               : (() => {
-                  const d = lookups.departments.find((x) => x.id === Number(selectedDeptId));
-                  return isMr && d?.departmentNameLocal ? d.departmentNameLocal : d?.departmentName || t('kpi.activeDepartment');
-                })()}
+                const d = lookups.departments.find((x) => x.id === Number(selectedDeptId));
+                return isMr && d?.departmentNameLocal ? d.departmentNameLocal : d?.departmentName || t('kpi.activeDepartment');
+              })()}
           </p>
-          <p className="mt-0.5 text-[10px] text-blue-600">
+          <p className="mt-0.5 text-[10px] text-slate-500">
             {selectedServiceId === 'ALL' ? t('filters.allServices') : t('filters.service')}
           </p>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-3.5 shadow-sm">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600">
+        <Card
+          padding="none"
+          className="relative overflow-hidden rounded-xl border border-slate-200 border-l-[4px] border-l-[#F59E0B] bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             {t('kpi.filterScope')}
           </p>
           <p className="mt-1 text-sm font-bold text-amber-900">
             {activeFiltersCount > 0 ? t('filters.activeFiltersCount', { count: activeFiltersCount }) : t('filters.unfilteredAll')}
           </p>
-          <p className="mt-0.5 text-[10px] text-amber-600">
-            {datePreset !== 'ALL' ? t(`filters.${datePreset.toLowerCase()}`) || datePreset : t('kpi.allHistory')}
+          <p className="mt-0.5 text-[10px] text-slate-500">
+            {dateScopeLabel}
           </p>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-purple-100 bg-purple-50/50 p-3.5 shadow-sm col-span-2 sm:col-span-1">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-purple-600">
+        <Card
+          padding="none"
+          className="relative overflow-hidden rounded-xl border border-slate-200 border-l-[4px] border-l-violet-500 bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             {t('kpi.exportReadiness')}
           </p>
           <p className="mt-1 text-sm font-bold text-purple-900">{t('kpi.exportFormats')}</p>
-          <p className="mt-0.5 text-[10px] text-purple-600">{t('kpi.exportEncoding')}</p>
-        </div>
+          <p className="mt-0.5 text-[10px] text-slate-500">{t('kpi.exportEncoding')}</p>
+        </Card>
       </div>
 
       {/* 4. Filter Engine Panel with Show / Hide Toggle */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <Card padding="none" className="rounded-2xl border-slate-200 p-4 shadow-sm">
         {/* Toggle Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
+        <div className="-mx-4 -mt-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600">
+              <SlidersHorizontal className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-800">{t('filters.title')}</p>
+              <p className="text-[10px] text-slate-500">
+                {activeFiltersCount > 0
+                  ? t('filters.activeFiltersCount', { count: activeFiltersCount })
+                  : t('filters.unfilteredAll')}
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="xs"
+              icon={ChevronDown}
               onClick={() => setShowFilters((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition"
+              className="ml-1 border border-slate-200 bg-white font-semibold text-slate-700 shadow-sm hover:bg-slate-100"
+              aria-expanded={showFilters}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-blue-600" />
               <span>{showFilters ? t('filters.hideFilters') : t('filters.showFilters')}</span>
-              {activeFiltersCount > 0 && (
-                <span className="rounded-full bg-blue-600 px-1.5 py-0.2 text-[10px] font-bold text-white">
-                  {activeFiltersCount}
-                </span>
-              )}
-              <ChevronDown className={`h-3 w-3 text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
-            </button>
+            </Button>
 
             {/* Quick Reset */}
             {activeFiltersCount > 0 && (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={RotateCcw}
                 onClick={handleResetFilters}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline ml-2"
+                className="ml-1 shrink-0 !h-8 !whitespace-nowrap rounded-md border border-transparent px-2.5 text-xs font-semibold text-rose-600 hover:border-rose-100 hover:bg-rose-50 hover:text-rose-700"
+                aria-label={t('filters.clearFilters')}
+                title={t('filters.clearFilters')}
               >
-                <RotateCcw className="h-3 w-3" />
-                <span>{t('filters.resetAll')} ({activeFiltersCount})</span>
-              </button>
+                <span>{t('filters.clearFilters')}</span>
+                <span className="rounded-full bg-rose-100 ml-2 px-1.5 py-0.5  text-[10px] font-bold leading-none text-rose-700">
+                  {activeFiltersCount}
+                </span>
+              </Button>
             )}
           </div>
 
-          {/* Column Customizer Button */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsColumnDropdownOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-sm transition"
+          {/* Column customizer */}
+          <div className="flex items-center gap-2">
+            <div className="hidden text-right xl:block">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{t('filters.columns')}</p>
+              <p className="text-[10px] text-slate-400">
+                {visibleColumns[activeDomain].length}/{domainColumnsMap[activeDomain].length}
+              </p>
+            </div>
+            <MultiSelect
+              options={domainColumnsMap[activeDomain].map((column) => ({
+                value: column.key,
+                label: column.label,
+              }))}
+              value={visibleColumns[activeDomain]}
+              onChange={handleVisibleColumnsChange}
+              placeholder={`${t('filters.columns')} (${visibleColumns[activeDomain].length}/${domainColumnsMap[activeDomain].length})`}
+              selectSize="sm"
+              showSelectAll
+              className="w-52 sm:w-60"
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleResetDefaultColumns}
+              className="border border-slate-200 bg-white text-xs font-semibold text-slate-600 shadow-sm hover:bg-slate-100"
+              title={t('filters.resetColumns')}
             >
-              <Eye className="h-3.5 w-3.5 text-slate-500" />
-              <span>
-                {t('filters.columns')} ({visibleColumns[activeDomain].length}/{domainColumnsMap[activeDomain].length})
-              </span>
-              <ChevronDown className={`h-3 w-3 text-slate-400 transition-transform ${isColumnDropdownOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {/* Column Customizer Popover */}
-            {isColumnDropdownOpen && (
-              <div className="absolute right-0 z-50 mt-1.5 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl ring-1 ring-black/5">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <span className="text-xs font-bold text-slate-700">{t('filters.displayColumns')}</span>
-                  <div className="flex gap-2 text-[10px]">
-                    <button
-                      type="button"
-                      onClick={handleSelectAllColumns}
-                      className="text-blue-600 font-bold hover:underline"
-                    >
-                      {t('filters.selectAllColumns')}
-                    </button>
-                    <span className="text-slate-300">|</span>
-                    <button
-                      type="button"
-                      onClick={handleResetDefaultColumns}
-                      className="text-slate-500 font-bold hover:underline"
-                    >
-                      {t('filters.resetColumns')}
-                    </button>
-                  </div>
-                </div>
-                <div className="mt-2 max-h-60 overflow-y-auto space-y-1 py-1">
-                  {domainColumnsMap[activeDomain].map((col) => {
-                    const isChecked = visibleColumns[activeDomain].includes(col.key);
-                    return (
-                      <label
-                        key={col.key}
-                        className="flex items-center gap-2 rounded px-2 py-1 text-xs hover:bg-slate-50 cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => toggleColumnVisibility(col.key)}
-                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                        />
-                        <span className={isChecked ? 'font-medium text-slate-800' : 'text-slate-400'}>
-                          {col.label}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-                <div className="mt-2 border-t border-slate-100 pt-2 text-right">
-                  <button
-                    type="button"
-                    onClick={() => setIsColumnDropdownOpen(false)}
-                    className="rounded-md bg-blue-600 px-3 py-1 text-xs font-bold text-white hover:bg-blue-700"
-                  >
-                    {t('filters.done')}
-                  </button>
-                </div>
-              </div>
-            )}
+              {t('filters.resetColumns')}
+            </Button>
+            {/* Refresh Button */}
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={RefreshCw}
+              onClick={() => startTransition(() => router.refresh())}
+              disabled={isNavigating}
+              isLoading={isNavigating}
+              title={t('filters.resetAll')}
+            />
           </div>
         </div>
 
@@ -1003,22 +1175,28 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 {t('filters.department')}
               </label>
-              <select
+              <Select
                 value={selectedDeptId}
-                onChange={(e) => {
-                  setSelectedDeptId(e.target.value);
+                onChange={(_, value) => {
+                  setSelectedDeptId(value);
                   setSelectedServiceId('ALL');
                   setPageNumber(1);
+                  replaceReportQuery({
+                    departmentId: value === 'ALL' ? undefined : Number(value),
+                    serviceId: undefined,
+                    pageNumber: 1,
+                  });
                 }}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="ALL">{t('filters.allDepartments')}</option>
-                {lookups.departments.map((dept) => (
-                  <option key={dept.id} value={dept.id.toString()}>
-                    {isMr && dept.departmentNameLocal ? dept.departmentNameLocal : dept.departmentName}
-                  </option>
-                ))}
-              </select>
+                selectSize="sm"
+                className="mt-1"
+                options={[
+                  { value: 'ALL', label: t('filters.allDepartments') },
+                  ...lookups.departments.map((dept) => ({
+                    value: dept.id.toString(),
+                    label: isMr && dept.departmentNameLocal ? dept.departmentNameLocal : dept.departmentName,
+                  })),
+                ]}
+              />
             </div>
 
             {/* 2. Service Filter */}
@@ -1026,21 +1204,23 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 {t('filters.service')}
               </label>
-              <select
+              <Select
                 value={selectedServiceId}
-                onChange={(e) => {
-                  setSelectedServiceId(e.target.value);
+                onChange={(_, value) => {
+                  setSelectedServiceId(value);
                   setPageNumber(1);
+                  replaceReportQuery({ serviceId: value === 'ALL' ? undefined : Number(value), pageNumber: 1 });
                 }}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="ALL">{t('filters.allServices')}</option>
-                {filteredServices.map((svc) => (
-                  <option key={svc.id} value={svc.id.toString()}>
-                    {isMr && svc.serviceNameLocal ? svc.serviceNameLocal : svc.serviceName}
-                  </option>
-                ))}
-              </select>
+                selectSize="sm"
+                className="mt-1"
+                options={[
+                  { value: 'ALL', label: t('filters.allServices') },
+                  ...filteredServices.map((service) => ({
+                    value: service.id.toString(),
+                    label: isMr && service.serviceNameLocal ? service.serviceNameLocal : service.serviceName,
+                  })),
+                ]}
+              />
             </div>
 
             {/* 3. Status Filter */}
@@ -1048,31 +1228,32 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 {t('filters.status')}
               </label>
-              <select
+              <Select
                 value={selectedStatus}
-                onChange={(e) => {
-                  setSelectedStatus(e.target.value);
+                onChange={(_, value) => {
+                  setSelectedStatus(value);
                   setPageNumber(1);
+                  replaceReportQuery({ status: value === 'ALL' ? undefined : value, pageNumber: 1 });
                 }}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="ALL">{t('filters.allStatuses')}</option>
-                {activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT' ? (
-                  <>
-                    <option value="PENDING_CLEARANCE">{t('status.pendingClearance')}</option>
-                    <option value="CLEARED">{t('status.cleared')}</option>
-                    <option value="BOUNCED">{t('status.bounced')}</option>
-                    <option value="CANCELLED">{t('status.cancelled')}</option>
-                  </>
-                ) : (
-                  <>
-                    <option value="Pending">{t('status.pending')}</option>
-                    <option value="Approved">{t('status.approved')}</option>
-                    <option value="Rejected">{t('status.rejected')}</option>
-                    <option value="InProcess">{t('status.inProcess')}</option>
-                  </>
-                )}
-              </select>
+                selectSize="sm"
+                className="mt-1"
+                options={[
+                  { value: 'ALL', label: t('filters.allStatuses') },
+                  ...(activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT'
+                    ? (lookups.paymentStatuses || []).map((status) => ({
+                        value: status.statusCode,
+                        label: isMr && status.statusNameMr
+                          ? status.statusNameMr
+                          : status.statusNameEn,
+                      }))
+                    : [
+                      { value: 'Pending', label: t('status.pending') },
+                      { value: 'Approved', label: t('status.approved') },
+                      { value: 'Rejected', label: t('status.rejected') },
+                      { value: 'InProcess', label: t('status.inProcess') },
+                    ]),
+                ]}
+              />
             </div>
 
             {/* 4. Payment Mode OR SLA Status */}
@@ -1081,40 +1262,45 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   {t('filters.paymentMode')}
                 </label>
-                <select
+                <Select
                   value={selectedMode}
-                  onChange={(e) => {
-                    setSelectedMode(e.target.value);
+                  onChange={(_, value) => {
+                    setSelectedMode(value);
                     setPageNumber(1);
+                    replaceReportQuery({ mode: value === 'ALL' ? undefined : value, pageNumber: 1 });
                   }}
-                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                >
-                  <option value="ALL">{t('filters.allModes')}</option>
-                  {(lookups.paymentModes || []).map((pm) => (
-                    <option key={pm.id} value={pm.modeCode}>
-                      {isMr ? (pm.modeNameMr || pm.modeNameEn) : pm.modeNameEn}
-                    </option>
-                  ))}
-                </select>
+                  selectSize="sm"
+                  className="mt-1"
+                  options={[
+                    { value: 'ALL', label: t('filters.allModes') },
+                    ...(lookups.paymentModes || []).map((paymentMode) => ({
+                      value: paymentMode.modeCode,
+                      label: isMr ? (paymentMode.modeNameMr || paymentMode.modeNameEn) : paymentMode.modeNameEn,
+                    })),
+                  ]}
+                />
               </div>
             ) : (
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   {t('filters.slaCondition')}
                 </label>
-                <select
+                <Select
                   value={selectedSla}
-                  onChange={(e) => {
-                    setSelectedSla(e.target.value);
+                  onChange={(_, value) => {
+                    setSelectedSla(value);
                     setPageNumber(1);
+                    replaceReportQuery({ sla: value === 'ALL' ? undefined : value, pageNumber: 1 });
                   }}
-                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                >
-                  <option value="ALL">{t('filters.allSla')}</option>
-                  <option value="WITHIN_SLA">{t('filters.withinSla')}</option>
-                  <option value="DUE_TODAY">{t('filters.dueToday')}</option>
-                  <option value="OVERDUE">{t('filters.overdue')}</option>
-                </select>
+                  selectSize="sm"
+                  className="mt-1"
+                  options={[
+                    { value: 'ALL', label: t('filters.allSla') },
+                    { value: 'WITHIN_SLA', label: t('filters.withinSla') },
+                    { value: 'DUE_TODAY', label: t('filters.dueToday') },
+                    { value: 'OVERDUE', label: t('filters.overdue') },
+                  ]}
+                />
               </div>
             )}
 
@@ -1123,54 +1309,54 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 {t('filters.datePreset')}
               </label>
-              <select
+              <Select
                 value={datePreset}
-                onChange={(e) => handleDatePresetChange(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="ALL">{t('filters.allDates')}</option>
-                <option value="TODAY">{t('filters.today')}</option>
-                <option value="YESTERDAY">{t('filters.yesterday')}</option>
-                <option value="WEEK">{t('filters.week')}</option>
-                <option value="MONTH">{t('filters.month')}</option>
-                <option value="LAST_30">{t('filters.last30')}</option>
-                <option value="QUARTER">{t('filters.quarter')}</option>
-              </select>
+                onChange={(_, value) => handleDatePresetChange(value)}
+                selectSize="sm"
+                className="mt-1"
+                options={[
+                  { value: 'ALL', label: t('filters.allDates') },
+                  { value: 'TODAY', label: t('filters.today') },
+                  { value: 'YESTERDAY', label: t('filters.yesterday') },
+                  { value: 'WEEK', label: t('filters.week') },
+                  { value: 'MONTH', label: t('filters.month') },
+                  { value: 'LAST_30', label: t('filters.last30') },
+                  { value: 'QUARTER', label: t('filters.quarter') },
+                ]}
+              />
             </div>
 
             {/* 6. Custom From Date */}
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                {t('filters.fromDate')}
-              </label>
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => {
-                  setFromDate(e.target.value);
-                  setDatePreset('CUSTOM');
-                  setPageNumber(1);
-                }}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              />
-            </div>
+            <ReportDateFilter
+              label={t('filters.fromDate')}
+              value={fromDate}
+              onChange={(value) => {
+                setFromDate(value);
+                setDatePreset(value ? 'CUSTOM' : 'ALL');
+                setPageNumber(1);
+                replaceReportQuery({
+                  datePreset: value ? 'CUSTOM' : 'ALL',
+                  fromDate: value || undefined,
+                  pageNumber: 1,
+                });
+              }}
+            />
 
             {/* 7. Custom To Date */}
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                {t('filters.toDate')}
-              </label>
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e) => {
-                  setToDate(e.target.value);
-                  setDatePreset('CUSTOM');
-                  setPageNumber(1);
-                }}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              />
-            </div>
+            <ReportDateFilter
+              label={t('filters.toDate')}
+              value={toDate}
+              onChange={(value) => {
+                setToDate(value);
+                setDatePreset(value ? 'CUSTOM' : 'ALL');
+                setPageNumber(1);
+                replaceReportQuery({
+                  datePreset: value ? 'CUSTOM' : 'ALL',
+                  toDate: value || undefined,
+                  pageNumber: 1,
+                });
+              }}
+            />
 
             {/* 8. Search Input */}
             <div>
@@ -1185,6 +1371,7 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
                   onChange={(e) => {
                     setSearchText(e.target.value);
                     setPageNumber(1);
+                    replaceReportQuery({ search: e.target.value.trim() || undefined, pageNumber: 1 });
                   }}
                   className="block w-full rounded-lg border border-slate-300 bg-white pl-8 pr-3 py-2 text-xs font-semibold text-slate-700 placeholder:text-slate-400 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
@@ -1193,10 +1380,10 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
             </div>
           </div>
         )}
-      </div>
+      </Card>
 
       {/* 5. Live Data Preview Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <Card padding="none" className="overflow-hidden rounded-2xl border-slate-200 shadow-sm">
         {/* Table Top Status Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/50 px-4 py-3">
           <div className="flex items-center gap-2">
@@ -1210,472 +1397,68 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
 
           <div className="flex items-center gap-2">
             <label className="text-xs text-slate-500">{t('table.pageSize')}</label>
-            <select
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value));
+            <Select
+              value={String(pageSize)}
+              onChange={(_, value) => {
+                setPageSize(Number(value));
                 setPageNumber(1);
+                replaceReportQuery({ pageSize: Number(value), pageNumber: 1 });
               }}
-              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-700 shadow-sm"
-            >
-              <option value={10}>10</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
+              selectSize="sm"
+              className="w-20"
+              options={[10, 25, 50, 100].map((size) => ({ value: String(size), label: String(size) }))}
+            />
           </div>
         </div>
 
         {/* Scrollable Table View */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-[#173B73] text-white">
-              <tr>
-                {domainColumnsMap[activeDomain]
-                  .filter((col) => visibleColumns[activeDomain].includes(col.key))
-                  .map((col) => (
-                    <th
-                      key={col.key}
-                      scope="col"
-                      onClick={() => handleSort(col.key)}
-                      className={`px-3 py-3 font-bold tracking-wider cursor-pointer hover:bg-white/10 transition select-none ${
-                        col.align === 'center'
-                          ? 'text-center'
-                          : col.align === 'right'
-                          ? 'text-right'
-                          : 'text-left'
-                      }`}
-                    >
-                      <div
-                        className={`inline-flex items-center gap-1 ${
-                          col.align === 'center'
-                            ? 'justify-center'
-                            : col.align === 'right'
-                            ? 'justify-end'
-                            : 'justify-start'
-                        }`}
-                      >
-                        <span>{col.label}</span>
-                        <ArrowUpDown
-                          className={`h-3 w-3 ${
-                            sortKey === col.key
-                              ? sortOrder === 'asc'
-                                ? 'text-amber-300 opacity-100 rotate-180'
-                                : 'text-amber-300 opacity-100'
-                              : 'opacity-60 hover:opacity-100'
-                          }`}
-                        />
-                      </div>
-                    </th>
-                  ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
-                <tr>
-                  <td
-                    colSpan={visibleColumns[activeDomain].length}
-                    className="py-12 text-center text-xs font-semibold text-slate-500"
-                  >
-                    <div className="flex items-center justify-center gap-2">
-                      <RefreshCw className="h-4 w-4 animate-spin text-blue-600" />
-                      <span>{t('table.loading')}</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT' ? (
-                collectionItems.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={visibleColumns[activeDomain].length}
-                      className="py-12 text-center text-xs font-semibold text-slate-400"
-                    >
-                      {t('table.noRecords')}
-                    </td>
-                  </tr>
-                ) : (
-                  collectionItems.map((item, idx) => {
-                    const isEven = idx % 2 === 1;
-                    return (
-                      <tr
-                        key={item.transactionId || idx}
-                        className={`transition hover:bg-blue-50/40 ${isEven ? 'bg-slate-50/40' : 'bg-white'}`}
-                      >
-                        {visibleColumns[activeDomain].includes('srNo') && (
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-slate-500">
-                            {(pageNumber - 1) * pageSize + idx + 1}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('transactionId') && (
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-slate-500">
-                            {(pageNumber - 1) * pageSize + idx + 1}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('receiptNo') && (
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-[#173B73]">
-                            {item.receiptNo || '—'}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('createdDate') && (
-                          <td className="px-3 py-2.5 text-center text-slate-600">
-                            {formatDate(item.createdDate)}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('applicationNo') && (
-                          <td className="px-3 py-2.5 font-mono font-bold text-slate-800">
-                            <div>{item.applicationNo || '—'}</div>
-                            {item.demandNo && (
-                              <div className="text-[10px] text-teal-700 font-medium">
-                                {item.demandNo}
-                              </div>
-                            )}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('citizenName') && (
-                          <td className="px-3 py-2.5 font-medium text-slate-800">{item.citizenName || '—'}</td>
-                        )}
-                        {visibleColumns[activeDomain].includes('departmentName') && (
-                          <td className="px-3 py-2.5 text-slate-600">
-                            {isMr && item.departmentNameLocal ? item.departmentNameLocal : item.departmentName || '—'}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('serviceName') && (
-                          <td className="px-3 py-2.5 text-slate-700 font-medium">
-                            {isMr && item.serviceNameLocal ? item.serviceNameLocal : item.serviceName || '—'}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('paymentMode') && (
-                          <td className="px-3 py-2.5 text-center font-bold text-slate-700">
-                            <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px]">
-                              {formatPaymentMode(item.paymentMode)}
-                            </span>
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('totalAmount') && (
-                          <td className="px-3 py-2.5 text-right font-mono font-black text-slate-900">
-                            ₹{Number(item.totalAmount || 0).toLocaleString(numLocale, { minimumFractionDigits: 2 })}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('bankName') && (
-                          <td className="px-3 py-2.5 text-slate-600">{item.bankName || t('paymentModes.cash')}</td>
-                        )}
-                        {visibleColumns[activeDomain].includes('instrumentNo') && (
-                          <td className="px-3 py-2.5 text-center font-mono text-slate-600">{item.instrumentNo || '—'}</td>
-                        )}
-                        {visibleColumns[activeDomain].includes('instrumentDate') && (
-                          <td className="px-3 py-2.5 text-center text-slate-600">
-                            {formatDate(item.instrumentDate)}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('clearanceDate') && (
-                          <td className="px-3 py-2.5 text-center text-slate-600">
-                            {formatDate(item.clearanceDate)}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('approvalStatus') && (
-                          <td className="px-3 py-2.5 text-center">
-                            {renderStatusBadge(item.approvalStatus || item.paymentStatus)}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('paymentStatus') && (
-                          <td className="px-3 py-2.5 text-center">
-                            {renderStatusBadge(item.isReceiptCancelled ? 'Cancelled' : item.paymentStatus)}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('remarks') && (
-                          <td className="px-3 py-2.5 text-slate-500 truncate max-w-xs">{item.remarks || '—'}</td>
-                        )}
-                      </tr>
-                    );
-                  })
-                )
-              ) : activeDomain === 'DEPARTMENT_SUMMARY' ? (
-                summaryItems.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={visibleColumns[activeDomain].length}
-                      className="py-12 text-center text-xs font-semibold text-slate-400"
-                    >
-                      {t('table.noRecords')}
-                    </td>
-                  </tr>
-                ) : (
-                  summaryItems.map((item, idx) => (
-                    <tr key={idx} className="hover:bg-blue-50/40 divide-y divide-slate-100">
-                      {visibleColumns[activeDomain].includes('srNo') && (
-                        <td className="px-3 py-2.5 text-center font-mono font-bold text-slate-500">{idx + 1}</td>
-                      )}
-                      {visibleColumns[activeDomain].includes('departmentName') && (
-                        <td className="px-3 py-2.5 font-bold text-slate-800">
-                          {isMr && item.departmentNameLocal ? item.departmentNameLocal : item.departmentName}
-                        </td>
-                      )}
-                      {visibleColumns[activeDomain].includes('serviceName') && (
-                        <td className="px-3 py-2.5 text-slate-700">
-                          {isMr && item.serviceNameLocal ? item.serviceNameLocal : item.serviceName}
-                        </td>
-                      )}
-                      {visibleColumns[activeDomain].includes('totalApplications') && (
-                        <td className="px-3 py-2.5 text-center font-mono font-bold text-slate-800">
-                          {item.totalApplications.toLocaleString(numLocale)}
-                        </td>
-                      )}
-                      {visibleColumns[activeDomain].includes('approvedCount') && (
-                        <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-700">
-                          {item.approvedCount.toLocaleString(numLocale)}
-                        </td>
-                      )}
-                      {visibleColumns[activeDomain].includes('approvedPercentage') && (
-                        <td className="px-3 py-2.5 text-center">
-                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">
-                            {item.approvedPercentage}%
-                          </span>
-                        </td>
-                      )}
-                      {visibleColumns[activeDomain].includes('pendingCount') && (
-                        <td className="px-3 py-2.5 text-center font-mono font-bold text-amber-700">
-                          {item.pendingCount.toLocaleString(numLocale)}
-                        </td>
-                      )}
-                      {visibleColumns[activeDomain].includes('rejectedCount') && (
-                        <td className="px-3 py-2.5 text-center font-mono font-bold text-rose-700">
-                          {item.rejectedCount.toLocaleString(numLocale)}
-                        </td>
-                      )}
-                      {visibleColumns[activeDomain].includes('overdueCount') && (
-                        <td className="px-3 py-2.5 text-center font-mono font-bold text-orange-700">
-                          {item.overdueCount.toLocaleString(numLocale)}
-                        </td>
-                      )}
-                      {visibleColumns[activeDomain].includes('slaAdherencePercentage') && (
-                        <td className="px-3 py-2.5 text-center font-bold text-slate-800">
-                          {item.slaAdherencePercentage}%
-                        </td>
-                      )}
-                      {visibleColumns[activeDomain].includes('totalCollectionAmount') && (
-                        <td className="px-3 py-2.5 text-right font-mono font-black text-slate-900">
-                          ₹{(item.totalCollectionAmount || 0).toLocaleString(numLocale, { minimumFractionDigits: 2 })}
-                        </td>
-                      )}
-                    </tr>
-                  ))
-                )
-              ) : activeDomain === 'APPEALS' ? (
-                appealItems.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={visibleColumns[activeDomain].length}
-                      className="py-12 text-center text-xs font-semibold text-slate-400"
-                    >
-                      {t('table.noRecords')}
-                    </td>
-                  </tr>
-                ) : (
-                  appealItems.map((item, idx) => {
-                    const isEven = idx % 2 === 1;
-                    return (
-                      <tr
-                        key={item.id || idx}
-                        className={`transition hover:bg-blue-50/40 ${isEven ? 'bg-slate-50/40' : 'bg-white'}`}
-                      >
-                        {visibleColumns[activeDomain].includes('srNo') && (
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-slate-500">
-                            {(pageNumber - 1) * pageSize + idx + 1}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('appealNo') && (
-                          <td className="px-3 py-2.5 font-mono font-bold text-blue-700">
-                            {item.appealNo || (item.id ? `APP-${item.id}` : '—')}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('applicationNo') && (
-                          <td className="px-3 py-2.5 font-mono font-bold text-slate-700">
-                            {item.applicationNo || `RTS${item.applicationId}`}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('applicantName') && (
-                          <td className="px-3 py-2.5 font-medium text-slate-800">
-                            {item.applicantName || '—'}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('departmentName') && (
-                          <td className="px-3 py-2.5 text-slate-600">
-                            {item.departmentName || '—'}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('serviceName') && (
-                          <td className="px-3 py-2.5 text-slate-700 font-medium">
-                            {item.serviceName || '—'}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('appealLevel') && (
-                          <td className="px-3 py-2.5 text-center">
-                            <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold border ${
-                              item.appealLevel === 2
-                                ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                : 'bg-blue-50 text-blue-700 border-blue-200'
-                            }`}>
-                              {item.appealLevelDisplay || (item.appealLevel === 2 ? '2nd Appeal' : '1st Appeal')}
-                            </span>
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('appealTypeName') && (
-                          <td className="px-3 py-2.5 text-center">
-                            <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                              {item.appealTypeName || '—'}
-                            </span>
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('createdDate') && (
-                          <td className="px-3 py-2.5 text-center text-slate-600 font-mono text-xs">
-                            {formatDate(item.filingDate)}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('appealStatus') && (
-                          <td className="px-3 py-2.5 text-center">
-                            {renderStatusBadge(item.appealStatus || 'Submitted')}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('delayCondonation') && (
-                          <td className="px-3 py-2.5 text-center">
-                            {item.isDelayed ? (
-                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-300">
-                                {isMr ? 'कलम १८ आवश्यक' : 'Sec 18 Req'}
-                              </span>
-                            ) : (
-                              <span className="text-slate-400 text-xs">—</span>
-                            )}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('actionRemarks') && (
-                          <td className="px-3 py-2.5 text-slate-600 text-xs max-w-xs truncate">
-                            {item.actionRemarks || '—'}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })
-                )
-              ) : (
-                applicationRows.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={visibleColumns[activeDomain].length}
-                      className="py-12 text-center text-xs font-semibold text-slate-400"
-                    >
-                      {t('table.noRecords')}
-                    </td>
-                  </tr>
-                ) : (
-                  applicationRows.map((row, idx) => {
-                    const isEven = idx % 2 === 1;
-                    return (
-                      <tr
-                        key={row.applicationId || idx}
-                        className={`transition hover:bg-blue-50/40 ${isEven ? 'bg-slate-50/40' : 'bg-white'}`}
-                      >
-                        {visibleColumns[activeDomain].includes('id') && (
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-slate-500">
-                            {(pageNumber - 1) * pageSize + idx + 1}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('applicationNo') && (
-                          <td className="px-3 py-2.5 font-mono font-bold text-[#173B73]">
-                            {row.applicationNo || `RTS${row.applicationId}`}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('applicationDate') && (
-                          <td className="px-3 py-2.5 text-center text-slate-600">
-                            {formatDate(row.applicationDate)}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('applicantName') && (
-                          <td className="px-3 py-2.5 font-medium text-slate-800">{row.applicantName || '—'}</td>
-                        )}
-                        {visibleColumns[activeDomain].includes('departmentName') && (
-                          <td className="px-3 py-2.5 text-slate-600">
-                            {isMr && row.departmentNameLocal ? row.departmentNameLocal : row.departmentName || '—'}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('serviceName') && (
-                          <td className="px-3 py-2.5 text-slate-700 font-medium">
-                            {isMr && row.serviceNameLocal ? row.serviceNameLocal : row.serviceName || '—'}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('currentStatus') && (
-                          <td className="px-3 py-2.5 text-center">{renderStatusBadge(row.currentStatus)}</td>
-                        )}
-                        {visibleColumns[activeDomain].includes('assignedTo') && (
-                          <td className="px-3 py-2.5 text-slate-600">{row.assignedToName || row.assignedTo || '—'}</td>
-                        )}
-                        {visibleColumns[activeDomain].includes('expectedSlaDays') && (
-                          <td className="px-3 py-2.5 text-center font-mono text-slate-700">
-                            {row.expectedSlaDays ? `${row.expectedSlaDays}` : '7'}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('remainingDays') && (
-                          <td className="px-3 py-2.5 text-center">
-                            {row.overdueDays && row.overdueDays > 0 ? (
-                              <span className="rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-bold text-rose-700">
-                                {row.overdueDays} {t('table.daysOverdue')}
-                              </span>
-                            ) : row.dueDays === 0 || row.remainingDays === 0 ? (
-                              <span className="rounded bg-orange-50 border border-orange-200 px-2 py-0.5 text-[11px] font-bold text-orange-700">
-                                {t('table.dueToday')}
-                              </span>
-                            ) : (
-                              <span className="rounded bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                                {row.remainingDays ?? 0} {t('table.daysLeft')}
-                              </span>
-                            )}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('overdueDays') && (
-                          <td className="px-3 py-2.5 text-center">
-                            {row.overdueDays && row.overdueDays > 0 ? (
-                              <span className="rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-bold text-rose-700">
-                                {row.overdueDays} {t('table.breached')}
-                              </span>
-                            ) : (
-                              <span className="rounded bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                                {t('table.compliant')}
-                              </span>
-                            )}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('propertyNo') && (
-                          <td className="px-3 py-2.5 text-center font-mono text-slate-600">
-                            {row.propertyNo || row.upicId || '—'}
-                          </td>
-                        )}
-                        {visibleColumns[activeDomain].includes('remarks') && (
-                          <td className="px-3 py-2.5 text-slate-500 truncate max-w-xs">{row.remarks || '—'}</td>
-                        )}
-                      </tr>
-                    );
-                  })
-                )
-              )}
-            </tbody>
-
-            {/* Table Summary Footer */}
-            {totalAmount > 0 && (
-              <tfoot className="border-t-2 border-slate-300 bg-slate-100/80 font-bold">
-                <tr>
-                  <td colSpan={visibleColumns[activeDomain].length - 3} className="px-3 py-2.5 text-right uppercase">
-                    {t('table.totalAmountSum')}
-                  </td>
-                  <td className="px-3 py-2.5 text-right font-mono font-black text-slate-900 text-sm">
-                    ₹{totalAmount.toLocaleString(numLocale, { minimumFractionDigits: 2 })}
-                  </td>
-                  <td colSpan={2} className="px-3 py-2.5 text-left text-slate-500 font-normal">
-                    {t('table.totalEntriesCount', { count: (totalCount ?? 0).toLocaleString(numLocale) })}
-                  </td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
+        {String(activeDomain) === 'DEPARTMENT_SUMMARY' ? (
+          <MasterTable<DepartmentSummaryTableRow>
+            columns={departmentSummaryColumns}
+            data={summaryItems as DepartmentSummaryTableRow[]}
+            loading={isNavigating}
+            getRowKey={(_, index) => index}
+            emptyText={t('table.noRecords')}
+            loadingText={t('table.loading')}
+            maxBodyHeightClassName="min-h-[150px] max-h-auto"
+            theadClassName="!bg-[#143D7D] [&_tr]:!bg-[#143D7D] [&_th]:!bg-[#143D7D] [&_th]:!text-white [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-xs [&_th]:border-none"
+            tableClassName="min-w-[1180px] border-collapse text-left text-xs text-slate-700 [&_tbody_tr]:hover:bg-blue-50 [&_tbody_tr]:border-b [&_tbody_tr]:border-slate-100 [&_tbody_td]:align-middle"
+            rowClassName={(_, index) => (index % 2 === 1 ? 'bg-slate-50/40' : 'bg-white')}
+            footerLeftContent={
+              totalAmount > 0 ? (
+                <span className="text-xs font-bold text-slate-700">
+                  {t('table.totalAmountSum')}: ₹{totalAmount.toLocaleString(numLocale, { minimumFractionDigits: 2 })}
+                </span>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            <MasterTable<ReportTableRow>
+              columns={reportTableColumns}
+              data={reportTableRows}
+              loading={isNavigating}
+              pageNumber={pageNumber}
+              pageSize={pageSize}
+              totalCount={totalCount}
+              totalPages={totalPages}
+              getRowKey={(row, index) => String(row.transactionId ?? row.id ?? row.applicationId ?? index)}
+              emptyText={t('table.noRecords')}
+              loadingText={t('table.loading')}
+              maxBodyHeightClassName="min-h-[150px] max-h-auto"
+              theadClassName="!bg-[#143D7D] [&_tr]:!bg-[#143D7D] [&_th]:!bg-[#143D7D] [&_th]:!text-white [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-xs [&_th]:border-none"
+              tableClassName="min-w-[1180px] border-collapse text-left text-xs text-slate-700 [&_tbody_tr]:hover:bg-blue-50 [&_tbody_tr]:border-b [&_tbody_tr]:border-slate-100 [&_tbody_td]:align-middle"
+              rowClassName={(_, index) => (index % 2 === 1 ? 'bg-slate-50/40' : 'bg-white')}
+              footerLeftContent={
+                totalAmount > 0 ? (
+                  <span className="text-xs font-bold text-slate-700">
+                    {t('table.totalAmountSum')}: ₹{totalAmount.toLocaleString(numLocale, { minimumFractionDigits: 2 })}
+                  </span>
+                ) : undefined
+              }
+            />
+          </>
+        )}
 
         {/* Pagination Bar */}
         {totalPages > 1 && (
@@ -1688,46 +1471,60 @@ export default function RtsReportsCenterDashboard({ locale = 'mr' }: { locale?: 
               })}
             </span>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
+            <div className="flex flex-wrap items-center gap-1">
+              <PrevPageButton
                 disabled={pageNumber <= 1}
-                onClick={() => setPageNumber(1)}
-                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-              >
-                {t('table.first')}
-              </button>
-              <button
-                type="button"
+                onClick={() => {
+                  const nextPage = Math.max(1, pageNumber - 1);
+                  setPageNumber(nextPage);
+                  replaceReportQuery({ pageNumber: nextPage });
+                }}
+                title={t('table.previous')}
+              />
+              <FirstPageButton
                 disabled={pageNumber <= 1}
-                onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
-                className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-              >
-                {t('table.previous')}
-              </button>
-              <span className="px-2 text-xs font-bold text-blue-700 font-mono">
-                {pageNumber} / {totalPages}
-              </span>
-              <button
-                type="button"
+                onClick={() => {
+                  setPageNumber(1);
+                  replaceReportQuery({ pageNumber: 1 });
+                }}
+                title={t('table.first')}
+              />
+              {paginationPages.map((page, index) =>
+                page === 'dots' ? (
+                  <span key={`pagination-dots-${index}`} className="px-1 text-xs text-slate-400">...</span>
+                ) : (
+                  <PageNumberButton
+                    key={`pagination-page-${page}`}
+                    page={page}
+                    active={pageNumber === page}
+                    onClick={() => {
+                      setPageNumber(page);
+                      replaceReportQuery({ pageNumber: page });
+                    }}
+                  />
+                )
+              )}
+              <LastPageButton
                 disabled={pageNumber >= totalPages}
-                onClick={() => setPageNumber((p) => Math.min(totalPages, p + 1))}
-                className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-              >
-                {t('table.next')}
-              </button>
-              <button
-                type="button"
+                onClick={() => {
+                  setPageNumber(totalPages);
+                  replaceReportQuery({ pageNumber: totalPages });
+                }}
+                title={t('table.last')}
+              />
+              <NextPageButton
                 disabled={pageNumber >= totalPages}
-                onClick={() => setPageNumber(totalPages)}
-                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-              >
-                {t('table.last')}
-              </button>
+                onClick={() => {
+                  const nextPage = Math.min(totalPages, pageNumber + 1);
+                  setPageNumber(nextPage);
+                  replaceReportQuery({ pageNumber: nextPage });
+                }}
+                title={t('table.next')}
+              />
             </div>
           </div>
         )}
-      </div>
+      </Card>
     </div>
   );
 }
