@@ -395,7 +395,6 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
                       }}
                       options={bankOptions}
                       placeholder="बँक शोधा किंवा निवडा (Search or Select Bank)"
-                      label="बँकेचे नाव (Bank Name)"
                       required
                       inputMode="search"
                       openOnFocus
