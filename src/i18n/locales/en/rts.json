@@ -1353,6 +1353,7 @@
     "subtitle": "Configure service form fields and validation rules",
     "backToServices": "Services",
     "back": "Back",
+    "createForm": "Create Form",
     "cardFields": "fields",
     "cardActiveFields": "Active fields",
     "cardSections": "Sections",

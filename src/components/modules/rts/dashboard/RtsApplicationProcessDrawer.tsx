@@ -71,7 +71,6 @@ import { getRtsApplicationStatusBadgeProps } from '@/lib/utils/rts/application-s
 import { getApplicationFieldDisplayLabel } from '@/lib/utils/rts/application-field-label';
 import {
   getPaymentDemandStatus,
-  isPaymentClearancePending,
   isWorkflowActionBlockedByPayment,
 } from '@/lib/utils/rts/payment-demand-status';
 import {
@@ -273,6 +272,7 @@ export default function RtsApplicationProcessDrawer({
   const [documentPreviewError, setDocumentPreviewError] = useState<string | null>(null);
   const [isDocumentPreviewLoading, setIsDocumentPreviewLoading] = useState(false);
   const accessToastKey = useRef<string | null>(null);
+  const postApprovalAccessToastKey = useRef<string | null>(null);
 
   const applicationId = record?.applicationId;
 
@@ -324,6 +324,7 @@ export default function RtsApplicationProcessDrawer({
   const verification = data?.verification ?? null;
   const [isPaidLocal, setIsPaidLocal] = useState<boolean | null>(null);
   const [receiptNoLocal, setReceiptNoLocal] = useState<string | null>(null);
+  const [paymentStatusLocal, setPaymentStatusLocal] = useState<string | null>(null);
   const [isPrintCertModalOpen, setIsPrintCertModalOpen] = useState(false);
   const [isCertModalOpen, setIsCertModalOpen] = useState(false);
   const [isManualCertificateUploadOpen, setIsManualCertificateUploadOpen] = useState(false);
@@ -332,18 +333,24 @@ export default function RtsApplicationProcessDrawer({
     if (verification) {
       setIsPaidLocal(Boolean(verification.isPaid));
       setReceiptNoLocal(verification.receiptNo ?? null);
+      setPaymentStatusLocal(verification.paymentStatus ?? null);
     }
   }, [verification]);
 
   const effectiveReceiptNo = receiptNoLocal ?? verification?.receiptNo ?? null;
+  const effectivePaymentStatus = paymentStatusLocal ?? verification?.paymentStatus ?? null;
+  const normalizedEffectivePaymentStatus = effectivePaymentStatus?.trim().toUpperCase() ?? '';
+  const isPaymentPendingClearance = normalizedEffectivePaymentStatus === 'PENDING_CLEARANCE';
+  const isReceiptAvailable = normalizedEffectivePaymentStatus === 'SUCCESS';
   const { payableFee, isFreeService, isPaymentSuccessful, hasOutstandingPayment } = getPaymentDemandStatus({
     payableFee: verification?.payableFee,
     localIsPaid: isPaidLocal,
-    apiIsPaid: verification?.isPaid,
-    paymentStatus: verification?.paymentStatus,
+    // PENDING_CLEARANCE is an unpaid transaction until the bank settles it,
+    // even if a legacy response happens to set isPaid or include a receipt number.
+    apiIsPaid: isPaymentPendingClearance ? false : verification?.isPaid,
+    paymentStatus: effectivePaymentStatus,
   });
   const isPaymentAfterApproval = Boolean(verification?.isPaymentAfterApproval);
-  const isPaymentPendingClearance = isPaymentClearancePending(verification?.paymentStatus);
   const paymentWorkflowBlockMessage = isPaymentPendingClearance
     ? t('paymentPendingClearance')
     : t('paymentRequiredBeforeApproval');
@@ -373,20 +380,34 @@ export default function RtsApplicationProcessDrawer({
   const isCertRequired =
     (data?.details?.isCertificateRequired ?? verification?.isCertificateRequired ?? true) &&
     certType !== 0;
+  const hasIssuedCertificate = Boolean(data?.details?.issuedCertificateGuid);
 
   const hasOfficerAccess = hasApprovalOfficerAccess(data?.currentUserId, verification?.officerId);
-  // Once workflow approval is complete for a payment-after-approval service,
-  // any signed-in dashboard officer may record the outstanding payment. This
-  // deliberately does not depend on the completed stage's CanPay permission.
-  const hasPostApprovalOfficerAccess = isPositiveApprovalOfficerId(data?.currentUserId);
+  const hasSignedInOfficer = isPositiveApprovalOfficerId(data?.currentUserId);
+  // Deferred-payment applications are authorized after final approval by the
+  // application-specific officers returned with approval-officer. Do not fall
+  // back to the current workflow-stage officer at that point.
+  const hasPostApprovalPaymentAccess = Boolean(
+    data?.currentUserId &&
+      verification?.collectPaymentByUserIds?.includes(data.currentUserId)
+  );
+  const hasPostApprovalCertificateAccess = Boolean(
+    data?.currentUserId &&
+      verification?.issueCertificateByUserIds?.includes(data.currentUserId)
+  );
   const canRecordPaymentFromStatusCard = Boolean(
     hasOutstandingPayment &&
       !isPaymentPendingClearance &&
       (isPaymentAfterApproval
-        ? isApproved && hasPostApprovalOfficerAccess
+        ? isApproved && hasPostApprovalPaymentAccess
         : verification?.canPay && hasOfficerAccess)
   );
-  const isCertificateBlockedByPayment = isPaymentAfterApproval && hasOutstandingPayment;
+  // Certificates for a payable deferred-payment service are available only
+  // after the payment API reports SUCCESS. A no-fee service has no payment
+  // transaction to wait for.
+  const isCertificatePaymentSettled = isFreeService || isReceiptAvailable;
+  const isCertificateBlockedByPayment =
+    isPaymentAfterApproval && !isCertificatePaymentSettled;
 
   const openCertificateIssueModal = () => {
     const isManual = certType === 2 || Boolean(verification?.isManualCertificate);
@@ -432,7 +453,12 @@ export default function RtsApplicationProcessDrawer({
     : '';
 
   useEffect(() => {
-    if (!open || !verification || hasOfficerAccess) {
+    // After final approval, a deferred-payment service is no longer actionable through
+    // the current workflow stage. Payment/certificate access is evaluated from the
+    // application-specific post-approval assignments instead, so a current-stage
+    // mismatch must not present an unrelated workflow authorization error.
+    const usesPostApprovalAuthorization = isApproved && isPaymentAfterApproval;
+    if (!open || !verification || hasOfficerAccess || usesPostApprovalAuthorization) {
       accessToastKey.current = null;
       return;
     }
@@ -447,7 +473,69 @@ export default function RtsApplicationProcessDrawer({
         stageName: verification.stageName,
       })
     );
-  }, [data?.currentUserId, data?.currentUserName, hasOfficerAccess, open, t, verification]);
+  }, [
+    data?.currentUserId,
+    data?.currentUserName,
+    hasOfficerAccess,
+    isApproved,
+    isPaymentAfterApproval,
+    open,
+    t,
+    verification,
+  ]);
+
+  useEffect(() => {
+    // A deferred-payment application has distinct officers for payment and
+    // certificate work. Report only the action currently relevant: payment
+    // before settlement, then certificate after a successful payment.
+    if (!open || !verification || !isApproved || !isPaymentAfterApproval) {
+      postApprovalAccessToastKey.current = null;
+      return;
+    }
+
+    const currentUserId = data?.currentUserId;
+    const paymentAccessDenied =
+      hasOutstandingPayment &&
+      !isPaymentPendingClearance &&
+      !verification.collectPaymentByUserIds?.includes(currentUserId ?? -1);
+    const certificateAccessDenied =
+      isCertificatePaymentSettled &&
+      isCertRequired &&
+      !hasIssuedCertificate &&
+      !verification.issueCertificateByUserIds?.includes(currentUserId ?? -1);
+
+    const toastKey = paymentAccessDenied
+      ? `payment:${verification.applicationId}:${currentUserId ?? 'anonymous'}`
+      : certificateAccessDenied
+        ? `certificate:${verification.applicationId}:${currentUserId ?? 'anonymous'}`
+        : null;
+
+    if (!toastKey) {
+      postApprovalAccessToastKey.current = null;
+      return;
+    }
+
+    if (postApprovalAccessToastKey.current === toastKey) return;
+
+    postApprovalAccessToastKey.current = toastKey;
+    toast.error(
+      paymentAccessDenied
+        ? t('paymentRecordingUnauthorized')
+        : t('certificateIssuanceUnauthorized')
+    );
+  }, [
+    data?.currentUserId,
+    hasIssuedCertificate,
+    hasOutstandingPayment,
+    isApproved,
+    isCertRequired,
+    isPaymentAfterApproval,
+    isPaymentPendingClearance,
+    isCertificatePaymentSettled,
+    open,
+    t,
+    verification,
+  ]);
 
   const expandAll = () => {
     setOpenGroups(Object.fromEntries(fieldGroups.map((group) => [group.title, true])));
@@ -556,6 +644,10 @@ export default function RtsApplicationProcessDrawer({
   }, [data?.details?.applicationDetails, record?.citizenName]);
 
   const handleViewReceipt = async () => {
+    if (!isReceiptAvailable) {
+      toast.info(t('receiptAvailableAfterSuccess'));
+      return;
+    }
     if (receiptModalData) {
       setReceiptModalData({ ...receiptModalData });
       return;
@@ -567,10 +659,10 @@ export default function RtsApplicationProcessDrawer({
       if (res.success && res.data) {
         setReceiptModalData(res.data);
       } else {
-        toast.error('पावती उपलब्ध नाही किंवा मिळवता आली नाही.');
+        toast.error(t('receiptLoadUnavailable'));
       }
     } catch {
-      toast.error('पावती मिळवताना त्रुटी आली.');
+      toast.error(t('receiptLoadFailed'));
     } finally {
       setIsReceiptLoading(false);
     }
@@ -793,13 +885,13 @@ export default function RtsApplicationProcessDrawer({
                 {/* Certificate Action Button: Visible AFTER application is approved ONLY if certificate is required (CertificateType != 0) */}
                 {Boolean(isApproved) && isCertRequired && (
                   (() => {
-                    const hasCertificate = Boolean(data?.details?.issuedCertificateGuid);
                     const isManual = certType === 2 || Boolean(verification?.isManualCertificate);
-                    const canManageCertificate =
-                      hasPostApprovalOfficerAccess && Boolean(verification?.canIssueCertificate);
+                    const canManageCertificate = isPaymentAfterApproval
+                      ? hasPostApprovalCertificateAccess
+                      : hasSignedInOfficer && Boolean(verification?.canIssueCertificate);
 
                     // 1. Certificate already exists -> View Certificate
-                    if (hasCertificate) {
+                    if (hasIssuedCertificate) {
                       return (
                         <Button
                           type="button"
@@ -821,6 +913,18 @@ export default function RtsApplicationProcessDrawer({
                       return null;
                     }
 
+                    // Payment is settled (or the service is free), so report a
+                    // missing certificate permission explicitly rather than
+                    // silently hiding the action. Deferred-payment services use
+                    // the resolved user ID from approval-officer for this check.
+                    if (isPaymentAfterApproval && !canManageCertificate) {
+                      return (
+                        <p className="max-w-xs text-[11px] font-semibold text-rose-700">
+                          {t('certificateIssuanceUnauthorized')}
+                        </p>
+                      );
+                    }
+
                     // 2. Manual Certificate (Type 2) -> Upload Certificate.
                     if (isManual && canManageCertificate) {
                       return (
@@ -829,9 +933,9 @@ export default function RtsApplicationProcessDrawer({
                           size="xs"
                           variant="primary"
                           icon={Upload}
-                          disabled={isSubmittingDecision || !hasPostApprovalOfficerAccess || isEditing}
+                          disabled={isSubmittingDecision || !canManageCertificate || isEditing}
                           title={
-                            !hasPostApprovalOfficerAccess
+                            !canManageCertificate
                               ? t('officerAccessDenied')
                               : isEditing
                                 ? t('finishEditBeforeWorkflowAction')
@@ -853,9 +957,9 @@ export default function RtsApplicationProcessDrawer({
                           size="xs"
                           variant="success"
                           icon={Sparkles}
-                          disabled={isSubmittingDecision || !hasPostApprovalOfficerAccess || isEditing}
+                          disabled={isSubmittingDecision || !canManageCertificate || isEditing}
                           title={
-                            !hasPostApprovalOfficerAccess
+                            !canManageCertificate
                               ? t('officerAccessDenied')
                               : isEditing
                                 ? t('finishEditBeforeWorkflowAction')
@@ -891,8 +995,8 @@ export default function RtsApplicationProcessDrawer({
                   </Button>
                 )}
 
-                {/* Payment Receipt: Visible to ALL officers once payment is recorded */}
-                {Boolean(isPaymentSuccessful || verification?.receiptNo) && (
+                {/* Receipt is available only after the payment is successfully settled. */}
+                {isReceiptAvailable && (
                   <Button
                     type="button"
                     size="xs"
@@ -1273,7 +1377,12 @@ export default function RtsApplicationProcessDrawer({
                                   शासकीय शुल्क प्रलंबित: ₹{payableFee}
                                 </p>
                                 <p className="text-[11px] font-medium text-amber-700 leading-relaxed">
-                                  {isPaymentPendingClearance
+                                  {isPaymentAfterApproval &&
+                                  isApproved &&
+                                  !isPaymentPendingClearance &&
+                                  !hasPostApprovalPaymentAccess
+                                    ? t('paymentRecordingUnauthorized')
+                                    : isPaymentPendingClearance
                                     ? t('paymentPendingClearance')
                                     : isPaymentAfterApproval
                                     ? t('paymentRequiredAfterApproval')
@@ -1655,12 +1764,26 @@ export default function RtsApplicationProcessDrawer({
           applicantName={applicantName}
           onSuccess={(receipt) => {
             setIsOfflinePaymentModalOpen(false);
-            setIsPaidLocal(true);
-            setReceiptNoLocal(receipt.receiptNo);
-            setReceiptModalData(receipt);
-            toast.success(
-              `ऑफलाइन शुल्क ₹${receipt.amount} यशस्वीरीत्या जमा झाले. पावती क्र. ${receipt.receiptNo}`
-            );
+            const paymentStatus = receipt.paymentStatus?.trim().toUpperCase() ?? '';
+            const isPaymentSettled = paymentStatus === 'SUCCESS';
+
+            setPaymentStatusLocal(paymentStatus || null);
+            setIsPaidLocal(isPaymentSettled);
+            setReceiptNoLocal(isPaymentSettled ? receipt.receiptNo : null);
+
+            if (isPaymentSettled) {
+              setReceiptModalData(receipt);
+              toast.success(t('offlinePaymentRecordedSuccess', {
+                amount: receipt.amount,
+                receiptNo: receipt.receiptNo,
+              }));
+            } else if (paymentStatus === 'PENDING_CLEARANCE') {
+              toast.info(t('offlinePaymentPendingClearance'));
+            } else {
+              toast.info(t('offlinePaymentRecordedWithStatus', {
+                status: receipt.paymentStatus || t('pending'),
+              }));
+            }
             onRefresh?.();
           }}
         />

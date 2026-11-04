@@ -38,6 +38,18 @@ function parseNullableNumber(val: unknown): number | null {
   return null;
 }
 
+function parseNumberArray(val: unknown): number[] {
+  if (!Array.isArray(val)) return [];
+
+  return Array.from(
+    new Set(
+      val
+        .map((item) => parseNullableNumber(item))
+        .filter((item): item is number => item != null && Number.isFinite(item) && item > 0)
+    )
+  );
+}
+
 function parseString(val: unknown, fallback = ''): string {
   if (typeof val === 'string') return val;
   if (val != null) return String(val);
@@ -73,7 +85,6 @@ export function normalizeRtsApplicationDashboardCardsItem(
     overduePercentage: parseNumber(data.overduePercentage),
   };
 }
-
 /**
  * Type guard for RTS Approval Application list item.
  */
@@ -284,6 +295,12 @@ export function normalizeRtsApplicationVerificationItem(
     isPaymentAfterApproval: Boolean(data.isPaymentAfterApproval ?? data.IsPaymentAfterApproval),
     certificateType: parseNullableNumber(data.certificateType ?? data.CertificateType) ?? 0,
     isCertificateRequired: Boolean(data.isCertificateRequired ?? data.IsCertificateRequired ?? true),
+    collectPaymentByUserIds: parseNumberArray(
+      data.collectPaymentByUserIds ?? data.CollectPaymentByUserIds
+    ),
+    issueCertificateByUserIds: parseNumberArray(
+      data.issueCertificateByUserIds ?? data.IssueCertificateByUserIds
+    ),
     serviceId: parseNullableNumber(data.serviceId ?? data.ServiceId),
     serviceName: parseNullableString(data.serviceName ?? data.ServiceName),
     serviceFees: parseNullableNumber(data.serviceFees ?? data.ServiceFees),

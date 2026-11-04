@@ -212,6 +212,13 @@ export interface RtsApplicationVerificationItem {
   isPaymentAfterApproval?: boolean;
   certificateType?: number;
   isCertificateRequired?: boolean;
+  /**
+   * Resolved post-approval officers that may collect a deferred payment.
+   * An empty list means no officer has this permission for the application.
+   */
+  collectPaymentByUserIds?: number[];
+  /** Resolved post-approval officers that may issue the certificate. */
+  issueCertificateByUserIds?: number[];
   serviceId?: number | null;
   serviceName?: string | null;
   serviceFees?: number | null;
@@ -253,14 +260,23 @@ export interface RtsApplicationApprovalFieldValuePayload {
   documentGuid: string | null;
 }
 
-export interface RtsApplicationApprovalActionPayload {
+/**
+ * Request body for workflow actions handled by UpdateRTSApplicationProcessDto.
+ * The backend determines the resulting workflow status from the current stage.
+ */
+export interface RtsApplicationApprovalProcessPayload {
+  isActive: boolean;
+  updatedBy: number;
+  applicationId: number;
+  remark: string;
+  issuedCertificateGuid?: string | null;
+}
+
+/** Request body for PUT /{applicationId}/verify-and-correct. */
+export interface RtsApplicationApprovalFieldUpdatePayload {
   isActive: boolean;
   updatedBy: number;
   remark: string;
-  status: string;
-}
-
-export interface RtsApplicationApprovalFieldUpdatePayload extends RtsApplicationApprovalActionPayload {
   fieldValue: RtsApplicationApprovalFieldValuePayload[];
 }
 

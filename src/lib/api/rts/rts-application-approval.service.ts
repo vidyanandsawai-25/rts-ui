@@ -4,7 +4,7 @@ import { apiClient } from '@/services/api.service';
 import type {
   RtsApplicationApprovalStagesApiResponse,
   RtsApplicationApprovalStagesItem,
-  RtsApplicationApprovalActionPayload,
+  RtsApplicationApprovalProcessPayload,
   RtsApplicationApprovalFieldUpdatePayload,
   RtsApplicationApprovalDecisionResponse,
   RtsApplicationVerificationApiResponse,
@@ -101,7 +101,6 @@ export async function getApprovalApplicationsPaged(
   if (params.sortBy) queryParams.set('SortBy', params.sortBy);
   if (params.sortOrder) queryParams.set('SortOrder', params.sortOrder);
   if (params.userId != null) queryParams.set('UserId', String(params.userId));
-  if (params.currentUserId != null) queryParams.set('CurrentUserId', String(params.currentUserId));
   if (params.isFifo != null) queryParams.set('IsFifo', String(params.isFifo));
 
   const queryString = queryParams.toString();
@@ -220,7 +219,8 @@ export async function getApprovalApplicationStages(
 
 /**
  * 5. GET /api/RTSApplicationApproval/{applicationId}/approval-officer
- * Fetches application verification details for officer verification workflow step.
+ * Fetches application verification details, including the resolved post-approval
+ * payment and certificate officer ID lists when supplied by the backend.
  */
 export async function getApprovalApplicationVerification(
   id: number | string
@@ -277,45 +277,43 @@ export async function getApprovalApplicationVerificationResult(
 }
 
 /**
- * 6. PUT /api/RTSApplicationApproval/{applicationId}/verify-documents
+ * 6. POST /api/RTSApplicationApproval/verify-documents
  * Records document-verification status and the officer's remark.
  */
 export async function verifyApprovalDocuments(
-  id: number | string,
-  payload: RtsApplicationApprovalActionPayload
+  payload: RtsApplicationApprovalProcessPayload
 ): Promise<RtsApplicationApprovalDecisionResponse> {
-  const response = await apiClient.put<RtsApplicationApprovalDecisionResponse>(
-    `/RTSApplicationApproval/${encodeURIComponent(String(id))}/verify-documents`,
+  const response = await apiClient.post<RtsApplicationApprovalDecisionResponse>(
+    '/RTSApplicationApproval/verify-documents',
     payload
   );
 
   if (!response.success || !response.data) {
-    throw new Error(response.error || response.data?.message || `Failed to verify documents for ${id}`);
+    throw new Error(response.error || response.data?.message || `Failed to verify documents for ${payload.applicationId}`);
   }
 
-  assertApprovalSuccess(response.data, `Failed to verify documents for ${id}`);
+  assertApprovalSuccess(response.data, `Failed to verify documents for ${payload.applicationId}`);
 
   return response.data;
 }
 
 /**
- * 7. PUT /api/RTSApplicationApproval/{applicationId}/process-approval
+ * 7. POST /api/RTSApplicationApproval/process-approval
  * Records the approval decision for the current application stage.
  */
 export async function verifyAndSendToApprove(
-  id: number | string,
-  payload: RtsApplicationApprovalActionPayload
+  payload: RtsApplicationApprovalProcessPayload
 ): Promise<RtsApplicationApprovalDecisionResponse> {
-  const response = await apiClient.put<RtsApplicationApprovalDecisionResponse>(
-    `/RTSApplicationApproval/${encodeURIComponent(String(id))}/process-approval`,
+  const response = await apiClient.post<RtsApplicationApprovalDecisionResponse>(
+    '/RTSApplicationApproval/process-approval',
     payload
   );
 
   if (!response.success || !response.data) {
-    throw new Error(response.error || response.data?.message || `Failed to send application ${id} for approval`);
+    throw new Error(response.error || response.data?.message || `Failed to send application ${payload.applicationId} for approval`);
   }
 
-  assertApprovalSuccess(response.data, `Failed to process approval for ${id}`);
+  assertApprovalSuccess(response.data, `Failed to process approval for ${payload.applicationId}`);
 
   return response.data;
 }
@@ -342,44 +340,42 @@ export async function verifyAndCorrectApproval(
 }
 
 /**
- * 9. PUT /api/RTSApplicationApproval/{applicationId}/Rejected-Application
+ * 9. POST /api/RTSApplicationApproval/Rejected-Application
  * Rejects the application at the current approval stage.
  */
 export async function rejectApprovalApplication(
-  id: number | string,
-  payload: RtsApplicationApprovalActionPayload
+  payload: RtsApplicationApprovalProcessPayload
 ): Promise<RtsApplicationApprovalDecisionResponse> {
-  const response = await apiClient.put<RtsApplicationApprovalDecisionResponse>(
-    `/RTSApplicationApproval/${encodeURIComponent(String(id))}/Rejected-Application`,
+  const response = await apiClient.post<RtsApplicationApprovalDecisionResponse>(
+    '/RTSApplicationApproval/Rejected-Application',
     payload
   );
 
   if (!response.success || !response.data) {
-    throw new Error(response.error || response.data?.message || `Failed to reject application ${id}`);
+    throw new Error(response.error || response.data?.message || `Failed to reject application ${payload.applicationId}`);
   }
 
-  assertApprovalSuccess(response.data, `Failed to reject application ${id}`);
+  assertApprovalSuccess(response.data, `Failed to reject application ${payload.applicationId}`);
   return response.data;
 }
 
 /**
- * 10. PUT /api/RTSApplicationApproval/{applicationId}/Revert-Application
- * Returns an application to the citizen from the current approval stage.
+ * 10. POST /api/RTSApplicationApproval/Revert-Application
+ * Returns an application to its previous workflow stage, or to the citizen from stage one.
  */
 export async function revertApprovalApplication(
-  id: number | string,
-  payload: RtsApplicationApprovalActionPayload
+  payload: RtsApplicationApprovalProcessPayload
 ): Promise<RtsApplicationApprovalDecisionResponse> {
-  const response = await apiClient.put<RtsApplicationApprovalDecisionResponse>(
-    `/RTSApplicationApproval/${encodeURIComponent(String(id))}/Revert-Application`,
+  const response = await apiClient.post<RtsApplicationApprovalDecisionResponse>(
+    '/RTSApplicationApproval/Revert-Application',
     payload
   );
 
   if (!response.success || !response.data) {
-    throw new Error(response.error || response.data?.message || `Failed to revert application ${id}`);
+    throw new Error(response.error || response.data?.message || `Failed to revert application ${payload.applicationId}`);
   }
 
-  assertApprovalSuccess(response.data, `Failed to revert application ${id}`);
+  assertApprovalSuccess(response.data, `Failed to revert application ${payload.applicationId}`);
   return response.data;
 }
 

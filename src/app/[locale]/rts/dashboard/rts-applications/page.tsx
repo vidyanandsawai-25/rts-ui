@@ -110,7 +110,6 @@ export default async function RtsApplicationDashboardPage({
     ?.trim()
     .toLowerCase();
   const myApplications = myApplicationsValue === 'true' || myApplicationsValue === '1';
-
   const department = departmentSlug
     ? departments.find(
         (item) =>

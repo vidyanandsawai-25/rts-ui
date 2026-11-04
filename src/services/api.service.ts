@@ -96,17 +96,14 @@ class ApiClient {
 
     '/RTSDepartment',
     '/RTSService',
-    '/RTSPayment',
     '/RTSCitizenSession',
     '/RTSApplication',
     '/RTSApplicationDocument',
     '/RTSApplicationTracking',
-    '/rts-certificate',
     '/rts-certificate-verification',
     '/rts-service-officers',
     '/AapleSarkar',
     '/RTSAppeal',
-    '/RTSApplicationApproval',
   ];
 
   constructor() {

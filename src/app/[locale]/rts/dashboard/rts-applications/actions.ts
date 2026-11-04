@@ -36,7 +36,7 @@ import type {
 } from '@/types/rts/certificate.types';
 import type {
   RtsApplicationApprovalStage,
-  RtsApplicationApprovalActionPayload,
+  RtsApplicationApprovalProcessPayload,
   RtsApplicationApprovalDecisionResponse,
   RtsApplicationApprovalFieldValuePayload,
   RtsApplicationApprovalStagesItem,
@@ -491,9 +491,8 @@ async function submitApprovalDecision(
   applicationId: number,
   remark: string,
   submit: (
-    payload: RtsApplicationApprovalActionPayload
+    payload: RtsApplicationApprovalProcessPayload
   ) => Promise<RtsApplicationApprovalDecisionResponse>,
-  status: string
 ): Promise<RtsApplicationApprovalActionResult> {
   if (!Number.isInteger(applicationId) || applicationId <= 0) {
     return { success: false, message: 'Invalid application ID.' };
@@ -511,8 +510,8 @@ async function submitApprovalDecision(
     const result = await submit({
       isActive: true,
       updatedBy: actor.updatedBy,
+      applicationId,
       remark: normalizedRemark,
-      status,
     });
 
     const applicationStatus = (result.items ?? result.item)?.status?.trim();
@@ -538,8 +537,7 @@ export async function verifyApprovalDocumentsAction(
   return submitApprovalDecision(
     applicationId,
     remark,
-    (payload) => verifyApprovalDocuments(applicationId, payload),
-    'Verified'
+    verifyApprovalDocuments
   );
 }
 
@@ -550,8 +548,7 @@ export async function verifyAndSendToApproveAction(
   return submitApprovalDecision(
     applicationId,
     remark,
-    (payload) => verifyAndSendToApprove(applicationId, payload),
-    'Approved'
+    verifyAndSendToApprove
   );
 }
 
@@ -562,8 +559,7 @@ export async function rejectApprovalApplicationAction(
   return submitApprovalDecision(
     applicationId,
     remark,
-    (payload) => rejectApprovalApplication(applicationId, payload),
-    'Rejected'
+    rejectApprovalApplication
   );
 }
 
@@ -574,8 +570,7 @@ export async function revertApprovalApplicationAction(
   return submitApprovalDecision(
     applicationId,
     remark,
-    (payload) => revertApprovalApplication(applicationId, payload),
-    'Reverted'
+    revertApprovalApplication
   );
 }
 
@@ -605,7 +600,6 @@ export async function verifyAndCorrectApprovalAction(
       isActive: true,
       updatedBy: actor.updatedBy,
       remark: normalizedRemark,
-      status: 'Corrected',
       fieldValue: fieldValue.map((field) => ({ ...field, updatedBy: actor.updatedBy })),
     });
 
@@ -986,7 +980,6 @@ export interface RtsApplicationsDashboardFilters {
     | 'FIFO';
   sortOrder?: 'asc' | 'desc';
   assignedUserId?: number;
-  currentUserId?: number;
   isFifo?: boolean;
   myApplications?: boolean;
 }
@@ -1075,7 +1068,8 @@ async function getApprovalApplicationsWindow(
 } | null> {
   const pageSize = getSourcePageSize(targetSize, loadAll);
   const hasExplicitSort = Boolean(filters.sortBy || filters.sortOrder);
-  const isFifo = filters.isFifo ?? !hasExplicitSort;
+  const isUserScoped = filters.assignedUserId != null;
+  const isFifo = isUserScoped || filters.isFifo || !hasExplicitSort;
   const requestPage = (pageNumber: number) =>
     getApprovalApplicationsPaged({
       pageNumber,
@@ -1087,10 +1081,12 @@ async function getApprovalApplicationsWindow(
       status: filters.status,
       fromDate: toDashboardDateTime(filters.fromDate, 'start'),
       toDate: toDashboardDateTime(filters.toDate, 'end'),
-      sortBy: hasExplicitSort ? filters.sortBy : undefined,
-      sortOrder: hasExplicitSort ? filters.sortOrder : undefined,
+      // The backend applies UserId scoping in its FIFO branch. Sort scoped
+      // data locally after retrieval so an explicit header sort cannot turn
+      // the request back into an unscoped server-side query.
+      sortBy: !isUserScoped && hasExplicitSort ? filters.sortBy : undefined,
+      sortOrder: !isUserScoped && hasExplicitSort ? filters.sortOrder : undefined,
       userId: filters.assignedUserId,
-      currentUserId: filters.currentUserId,
       isFifo,
     });
 
@@ -1128,8 +1124,8 @@ async function getApplicationDashboardWindow(
   departments: RtsMisDashboardDepartmentItem[];
   totalCount: number;
 } | null> {
-  // The external endpoint has no working sort parameter. Detect its date
-  // direction and load only the head or tail needed by the requested date sort.
+  // The legacy endpoint has no working sort parameter. Detect its date order
+  // and only retrieve the source pages needed for the requested dashboard view.
   const pageSize = SOURCE_PAGE_SIZE_LIMIT;
   const requestPage = (pageNumber: number) =>
     getCachedApplicationDashboardPage({
@@ -1331,8 +1327,8 @@ function mergePrioritizedDashboardRows(
     ...applicationDashboardRows,
   ];
 
-  // My Applications is already filtered by the approval API; keep its active-order response
-  // unless the officer intentionally chooses a table-header sort.
+  // User-scoped approval results are already ordered by the API's FIFO contract.
+  // Keep that order unless the officer explicitly selects a table-header sort.
   if (preserveSourceOrder) {
     return [...priorityApprovalRows, ...remainingRows];
   }
@@ -1542,9 +1538,9 @@ export async function getRtsApplicationsDashboardAction(
     const hasExplicitSort = Boolean(filters.sortBy || filters.sortOrder);
     const effectiveFilters: RtsApplicationsDashboardFilters = {
       ...filters,
+      // Only the officer-focused view is scoped by the authenticated user's
+      // server-side cookie. The normal view retains the existing two-source list.
       assignedUserId: isMyApplicationsMode ? (currentUserId ?? undefined) : filters.assignedUserId,
-      currentUserId: isMyApplicationsMode ? undefined : (currentUserId ?? undefined),
-      // Do not apply default FIFO/date ordering to the officer-only API response.
       isFifo: isMyApplicationsMode && !hasExplicitSort ? false : filters.isFifo,
     };
     const applicationDashboardPayload: RtsApplicationDashboardRequestInput = {
@@ -1696,7 +1692,7 @@ export async function getRtsApplicationsDashboardAction(
     const mergedRows = mergePrioritizedDashboardRows(
       reconciledRows.approvalRows,
       reconciledRows.applicationDashboardRows,
-      effectiveFilters.currentUserId,
+      currentUserId ?? undefined,
       filters.sortBy,
       filters.sortOrder,
       isMyApplicationsMode && !hasExplicitSort
