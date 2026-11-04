@@ -257,9 +257,9 @@ export function buildRtsApplicationPayload({
 }
 
 /**
- * Builds a resubmit payload for every supplied dynamic field. Unlike initial
- * submission, empty values are retained as null so a corrected application can
- * explicitly clear a stored value.
+ * Builds a resubmit payload from populated dynamic fields. Empty optional
+ * values are omitted so an unrelated correction does not erase a value that
+ * was already saved on the application. Explicit removal needs its own action.
  */
 export function buildRtsApplicationUpdatePayload({
   formData,
@@ -289,6 +289,21 @@ export function buildRtsApplicationUpdatePayload({
 
       const fieldId = String(field.id || '');
       const value = fieldId ? formData[fieldId] : undefined;
+      const documentGuid = documentGuidByFieldDefinitionId[String(fieldDefinitionId)]?.trim() || null;
+      const captureMetadata = textValueByFieldDefinitionId[String(fieldDefinitionId)]?.trim() || null;
+      const isAttachmentField = fieldType === 'file' || fieldType === 'filelatlog';
+
+      // For attachments, the resolved document GUID is the source of truth,
+      // because the form value may only be an upload placeholder. For all
+      // other fields, omit blank optional values rather than clearing data the
+      // citizen did not intend to change during resubmission.
+      if (
+        (isAttachmentField && !documentGuid && !captureMetadata) ||
+        (!isAttachmentField && isEmptyValue(value))
+      ) {
+        return null;
+      }
+
       const fieldValue: UpdateRtsApplicationPayload['fieldValues'][number] = {
         isActive: true,
         updatedBy,
@@ -309,10 +324,10 @@ export function buildRtsApplicationUpdatePayload({
           fieldValue.booleanValue = Boolean(value);
         }
       } else if (fieldType === 'file') {
-        fieldValue.documentGuid = documentGuidByFieldDefinitionId[String(fieldDefinitionId)] ?? null;
+        fieldValue.documentGuid = documentGuid;
       } else if (fieldType === 'filelatlog') {
-        fieldValue.documentGuid = documentGuidByFieldDefinitionId[String(fieldDefinitionId)] ?? null;
-        fieldValue.textValue = textValueByFieldDefinitionId[String(fieldDefinitionId)] ?? null;
+        fieldValue.documentGuid = documentGuid;
+        fieldValue.textValue = captureMetadata;
       } else if (fieldType === 'number' || fieldType === 'decimal' || fieldType === 'year') {
         const numeric = toNumberValue(value);
         fieldValue.numberValue = numeric;
