@@ -63,10 +63,7 @@ import {
   getAdminRtsDocumentDownloadUrl,
   getAdminRtsDocumentViewUrl,
 } from '@/lib/api/rts/rtsdocument.client';
-import {
-  hasApprovalOfficerAccess,
-  isPositiveApprovalOfficerId,
-} from '@/lib/utils/rts/approval-officer-access';
+import { hasApprovalOfficerAccess } from '@/lib/utils/rts/approval-officer-access';
 import { getRtsApplicationStatusBadgeProps } from '@/lib/utils/rts/application-status-badge';
 import { getApplicationFieldDisplayLabel } from '@/lib/utils/rts/application-field-label';
 import {
@@ -383,15 +380,13 @@ export default function RtsApplicationProcessDrawer({
   const hasIssuedCertificate = Boolean(data?.details?.issuedCertificateGuid);
 
   const hasOfficerAccess = hasApprovalOfficerAccess(data?.currentUserId, verification?.officerId);
-  const hasSignedInOfficer = isPositiveApprovalOfficerId(data?.currentUserId);
-  // Deferred-payment applications are authorized after final approval by the
-  // application-specific officers returned with approval-officer. Do not fall
-  // back to the current workflow-stage officer at that point.
+  // Once approved, certificate authority belongs to the resolved assignment in
+  // approval-officer, not necessarily the current/final workflow-stage officer.
   const hasPostApprovalPaymentAccess = Boolean(
     data?.currentUserId &&
       verification?.collectPaymentByUserIds?.includes(data.currentUserId)
   );
-  const hasPostApprovalCertificateAccess = Boolean(
+  const hasApprovedCertificateIssueAccess = Boolean(
     data?.currentUserId &&
       verification?.issueCertificateByUserIds?.includes(data.currentUserId)
   );
@@ -402,12 +397,10 @@ export default function RtsApplicationProcessDrawer({
         ? isApproved && hasPostApprovalPaymentAccess
         : verification?.canPay && hasOfficerAccess)
   );
-  // Certificates for a payable deferred-payment service are available only
-  // after the payment API reports SUCCESS. A no-fee service has no payment
-  // transaction to wait for.
+  // Certificates are issued only after a fee-based service reports SUCCESS.
+  // A no-fee service has no transaction to wait for.
   const isCertificatePaymentSettled = isFreeService || isReceiptAvailable;
-  const isCertificateBlockedByPayment =
-    isPaymentAfterApproval && !isCertificatePaymentSettled;
+  const isCertificateBlockedByPayment = !isCertificatePaymentSettled;
 
   const openCertificateIssueModal = () => {
     const isManual = certType === 2 || Boolean(verification?.isManualCertificate);
@@ -453,11 +446,10 @@ export default function RtsApplicationProcessDrawer({
     : '';
 
   useEffect(() => {
-    // After final approval, a deferred-payment service is no longer actionable through
-    // the current workflow stage. Payment/certificate access is evaluated from the
-    // application-specific post-approval assignments instead, so a current-stage
-    // mismatch must not present an unrelated workflow authorization error.
-    const usesPostApprovalAuthorization = isApproved && isPaymentAfterApproval;
+    // Approved applications have no remaining workflow action. Suppress the
+    // current-stage warning because payment/certificate authority is resolved
+    // independently after approval.
+    const usesPostApprovalAuthorization = isApproved;
     if (!open || !verification || hasOfficerAccess || usesPostApprovalAuthorization) {
       accessToastKey.current = null;
       return;
@@ -486,15 +478,16 @@ export default function RtsApplicationProcessDrawer({
 
   useEffect(() => {
     // A deferred-payment application has distinct officers for payment and
-    // certificate work. Report only the action currently relevant: payment
-    // before settlement, then certificate after a successful payment.
-    if (!open || !verification || !isApproved || !isPaymentAfterApproval) {
+    // certificate work. Certificate access is resolved for every approved
+    // application, irrespective of when the payment was collected.
+    if (!open || !verification || !isApproved) {
       postApprovalAccessToastKey.current = null;
       return;
     }
 
     const currentUserId = data?.currentUserId;
     const paymentAccessDenied =
+      isPaymentAfterApproval &&
       hasOutstandingPayment &&
       !isPaymentPendingClearance &&
       !verification.collectPaymentByUserIds?.includes(currentUserId ?? -1);
@@ -502,7 +495,7 @@ export default function RtsApplicationProcessDrawer({
       isCertificatePaymentSettled &&
       isCertRequired &&
       !hasIssuedCertificate &&
-      !verification.issueCertificateByUserIds?.includes(currentUserId ?? -1);
+      !hasApprovedCertificateIssueAccess;
 
     const toastKey = paymentAccessDenied
       ? `payment:${verification.applicationId}:${currentUserId ?? 'anonymous'}`
@@ -527,6 +520,7 @@ export default function RtsApplicationProcessDrawer({
     data?.currentUserId,
     hasIssuedCertificate,
     hasOutstandingPayment,
+    hasApprovedCertificateIssueAccess,
     isApproved,
     isCertRequired,
     isPaymentAfterApproval,
@@ -886,9 +880,9 @@ export default function RtsApplicationProcessDrawer({
                 {Boolean(isApproved) && isCertRequired && (
                   (() => {
                     const isManual = certType === 2 || Boolean(verification?.isManualCertificate);
-                    const canManageCertificate = isPaymentAfterApproval
-                      ? hasPostApprovalCertificateAccess
-                      : hasSignedInOfficer && Boolean(verification?.canIssueCertificate);
+                    const canManageCertificate = isApproved
+                      ? hasApprovedCertificateIssueAccess
+                      : hasOfficerAccess && Boolean(verification?.canIssueCertificate);
 
                     // 1. Certificate already exists -> View Certificate
                     if (hasIssuedCertificate) {
@@ -906,18 +900,17 @@ export default function RtsApplicationProcessDrawer({
                       );
                     }
 
-                    // Payment-after-approval services issue the certificate only once
-                    // their payable transaction is successful. Zero-fee services are
-                    // never blocked because hasOutstandingPayment is false.
+                    // Certificate issuing requires successful payment for all
+                    // fee-based services. Zero-fee services remain eligible.
                     if (isCertificateBlockedByPayment) {
                       return null;
                     }
 
                     // Payment is settled (or the service is free), so report a
                     // missing certificate permission explicitly rather than
-                    // silently hiding the action. Deferred-payment services use
-                    // the resolved user ID from approval-officer for this check.
-                    if (isPaymentAfterApproval && !canManageCertificate) {
+                    // silently hiding the action. Approved applications use
+                    // the resolved user IDs returned by approval-officer.
+                    if (isApproved && !canManageCertificate) {
                       return (
                         <p className="max-w-xs text-[11px] font-semibold text-rose-700">
                           {t('certificateIssuanceUnauthorized')}
