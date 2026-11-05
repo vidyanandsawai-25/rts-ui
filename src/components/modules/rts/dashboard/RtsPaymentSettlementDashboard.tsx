@@ -62,6 +62,7 @@ import type {
   BulkClearanceResponse,
   RTSBankLookup,
   RTSPaymentModeLookup,
+  RTSPaymentStatusLookup,
   ReceiptCancellationLog,
   PaymentReceiptResult,
 } from '@/lib/api/rts/rtspayment.service';
@@ -78,11 +79,13 @@ interface RtsPaymentSettlementDashboardProps {
   initialStats: PendingClearanceStats;
   initialBanks: RTSBankLookup[];
   initialPaymentModes: RTSPaymentModeLookup[];
+  initialPaymentStatuses: RTSPaymentStatusLookup[];
 }
 
 export interface SettlementRouteFilters {
   tab: string;
   mode: string;
+  status: string;
   bank: string;
   search: string;
   fromDate: string;
@@ -112,6 +115,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   initialStats,
   initialBanks,
   initialPaymentModes,
+  initialPaymentStatuses,
 }) => {
   const t = useTranslations('rts');
   const { confirm } = useConfirm();
@@ -140,6 +144,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   // Filter States
   const [activeTab, setActiveTab] = useState<string>(initialFilters.tab);
   const [selectedMode, setSelectedMode] = useState<string>(initialFilters.mode);
+  const [selectedStatus, setSelectedStatus] = useState<string>(initialFilters.status);
   const [selectedBankName, setSelectedBankName] = useState<string>(initialFilters.bank);
   const [searchText, setSearchText] = useState<string>(initialFilters.search);
   const [fromDate, setFromDate] = useState<string>(initialFilters.fromDate);
@@ -165,6 +170,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   // Lookup data
   const [banks, setBanks] = useState<RTSBankLookup[]>(initialBanks);
   const [paymentModes, setPaymentModes] = useState<RTSPaymentModeLookup[]>(initialPaymentModes);
+  const [paymentStatuses, setPaymentStatuses] = useState<RTSPaymentStatusLookup[]>(initialPaymentStatuses);
 
   // Modals States
   const [selectedItem, setSelectedItem] = useState<PendingClearanceItem | null>(null);
@@ -232,20 +238,23 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     setStats(initialStats);
     setBanks(initialBanks);
     setPaymentModes(initialPaymentModes);
+    setPaymentStatuses(initialPaymentStatuses);
     setActiveTab(initialFilters.tab);
     setSelectedMode(initialFilters.mode);
+    setSelectedStatus(initialFilters.status);
     setSelectedBankName(initialFilters.bank);
     setSearchText(initialFilters.search);
     setFromDate(initialFilters.fromDate);
     setToDate(initialFilters.toDate);
     setIsClearedTodayQuickFilter(initialFilters.clearedToday);
-  }, [initialBanks, initialFilters, initialPaymentModes, initialPayments, initialStats]);
+  }, [initialBanks, initialFilters, initialPaymentModes, initialPaymentStatuses, initialPayments, initialStats]);
 
   const navigateToFilters = useCallback((updates: Partial<SettlementRouteFilters> = {}) => {
     const nextFilters: SettlementRouteFilters = {
       ...initialFilters,
       tab: activeTab,
       mode: selectedMode,
+      status: selectedStatus,
       bank: selectedBankName,
       search: searchText.trim(),
       fromDate,
@@ -259,6 +268,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
 
     if (nextFilters.tab !== 'PENDING_CLEARANCE') params.set('tab', nextFilters.tab);
     if (nextFilters.mode !== 'ALL') params.set('mode', nextFilters.mode);
+    if (nextFilters.status !== 'ALL') params.set('status', nextFilters.status);
     if (nextFilters.bank !== 'ALL') params.set('bank', nextFilters.bank);
     if (nextFilters.search) params.set('search', nextFilters.search);
     if (nextFilters.fromDate) params.set('fromDate', nextFilters.fromDate);
@@ -269,7 +279,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
 
     const href = params.size ? `${pathname}?${params.toString()}` : pathname;
     startTransition(() => router.push(href));
-  }, [activeTab, fromDate, initialFilters, isClearedTodayQuickFilter, pageNumber, pageSize, pathname, router, searchText, selectedBankName, selectedMode, startTransition, toDate]);
+  }, [activeTab, fromDate, initialFilters, isClearedTodayQuickFilter, pageNumber, pageSize, pathname, router, searchText, selectedBankName, selectedMode, selectedStatus, startTransition, toDate]);
 
   useEffect(() => () => {
     if (searchNavigationTimer.current) clearTimeout(searchNavigationTimer.current);
@@ -308,10 +318,25 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     return mapped;
   }, [paymentModes, activeTab, locale, t]);
 
+  const tabStatusCode = useMemo(() => (
+    ['PENDING_CLEARANCE', 'SUCCESS', 'BOUNCED', 'CANCELLED'].includes(activeTab)
+      ? activeTab
+      : null
+  ), [activeTab]);
+  const isStatusLockedByTab = tabStatusCode !== null;
+  const availablePaymentStatuses = useMemo(() => paymentStatuses.map((status) => ({
+    value: status.statusCode,
+    label: locale === 'mr' && status.statusNameMr ? status.statusNameMr : status.statusNameEn,
+  })), [locale, paymentStatuses]);
+
   const handleTabChange = useCallback((newTabId: string, mode = 'ALL') => {
     const clearTodayFilter = isClearedTodayQuickFilter;
+    const nextStatus = ['PENDING_CLEARANCE', 'SUCCESS', 'BOUNCED', 'CANCELLED'].includes(newTabId)
+      ? newTabId
+      : 'ALL';
     setActiveTab(newTabId);
     setSelectedMode(mode);
+    setSelectedStatus(nextStatus);
     if (clearTodayFilter) {
       setFromDate('');
       setToDate('');
@@ -321,6 +346,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     navigateToFilters({
       tab: newTabId,
       mode,
+      status: nextStatus,
       fromDate: clearTodayFilter ? '' : fromDate,
       toDate: clearTodayFilter ? '' : toDate,
       clearedToday: false,
@@ -373,12 +399,13 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     if (searchNavigationTimer.current) clearTimeout(searchNavigationTimer.current);
     setSearchText('');
     setSelectedMode('ALL');
+    setSelectedStatus(tabStatusCode ?? 'ALL');
     setSelectedBankName('ALL');
     setFromDate('');
     setToDate('');
     setIsClearedTodayQuickFilter(false);
     setPageNumber(1);
-    navigateToFilters({ mode: 'ALL', bank: 'ALL', search: '', fromDate: '', toDate: '', clearedToday: false, pageNumber: 1 });
+    navigateToFilters({ mode: 'ALL', status: tabStatusCode ?? 'ALL', bank: 'ALL', search: '', fromDate: '', toDate: '', clearedToday: false, pageNumber: 1 });
   };
 
   // 1. Handle Approve Modal
@@ -619,6 +646,9 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
         appliedFilters: {
           Tab: activeTab,
           'Payment Mode': selectedMode !== 'ALL' ? selectedMode : 'All Modes',
+          'Payment Status': (tabStatusCode ?? selectedStatus) !== 'ALL'
+            ? (tabStatusCode ?? selectedStatus)
+            : 'All Statuses',
           Bank: selectedBankName !== 'ALL' ? selectedBankName : 'All Banks',
           'Date Range': fromDate ? `${fromDate} to ${toDate || 'Present'}` : 'All Dates',
           Search: searchText || undefined,
@@ -1242,7 +1272,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
           </div>
 
           {/* Filter Inputs Form */}
-          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-7">
             {/* Search Box */}
             <div className="space-y-1">
               <Label className="text-xs font-semibold text-slate-600">
@@ -1299,6 +1329,30 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
                 ]}
                 selectSize="sm"
                 ariaLabel={t('paymentSettlement.table.bank')}
+                className="w-full"
+              />
+            </div>
+
+            {/* A status-owning tab remains the single source of truth for this filter. */}
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-slate-600">
+                {t('paymentSettlement.table.status')}
+              </Label>
+              <Select
+                value={tabStatusCode ?? selectedStatus}
+                onChange={(_, value) => {
+                  if (isStatusLockedByTab) return;
+                  setSelectedStatus(value);
+                  setPageNumber(1);
+                  navigateToFilters({ status: value, pageNumber: 1 });
+                }}
+                options={[
+                  { value: 'ALL', label: t('paymentSettlement.filters.allStatuses') },
+                  ...availablePaymentStatuses,
+                ]}
+                disabled={isStatusLockedByTab}
+                selectSize="sm"
+                ariaLabel={t('paymentSettlement.table.status')}
                 className="w-full"
               />
             </div>

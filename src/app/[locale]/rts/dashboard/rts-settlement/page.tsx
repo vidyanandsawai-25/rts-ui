@@ -43,6 +43,7 @@ function settlementFiltersFromQuery(query: SearchParams): SettlementRouteFilters
   // Preserve older bookmarked URLs that used PENDING for the online tab.
   const normalizedTab = requestedTab === 'PENDING' ? 'ONLINE' : requestedTab;
   const selectedMode = readQuery(query, 'mode')?.trim().toUpperCase() ?? 'ALL';
+  const selectedStatus = readQuery(query, 'status')?.trim().toUpperCase() ?? 'ALL';
   const selectedBank = (readQuery(query, 'bank') ?? '').trim().slice(0, 200);
 
   return {
@@ -50,6 +51,7 @@ function settlementFiltersFromQuery(query: SearchParams): SettlementRouteFilters
     // The backend recognizes ONLINE as the aggregate online-reconciliation
     // filter. It is not a value in the payment-status master.
     mode: normalizedTab === 'ONLINE' ? 'ONLINE' : (selectedMode || 'ALL'),
+    status: selectedStatus || 'ALL',
     bank: selectedBank || 'ALL',
     search: (readQuery(query, 'search') ?? '').trim().slice(0, 200),
     fromDate: isoDate(readQuery(query, 'fromDate')),
@@ -75,7 +77,9 @@ export default async function RtsPaymentSettlementPage({
     pageSize: filters.pageSize,
     // Online reconciliation is selected by the API's special payment-mode
     // query (`ONLINE`), not by a payment-status code.
-    statusCode: filters.tab === 'ALL' || filters.tab === 'ONLINE' ? undefined : filters.tab,
+    statusCode: filters.tab === 'ALL' || filters.tab === 'ONLINE'
+      ? (filters.status === 'ALL' ? undefined : filters.status)
+      : filters.tab,
     paymentMode: filters.mode === 'ALL' ? undefined : filters.mode,
     bankName: filters.bank === 'ALL' ? undefined : filters.bank,
     searchText: filters.search || undefined,
@@ -92,6 +96,7 @@ export default async function RtsPaymentSettlementPage({
         initialStats={initialData.stats}
         initialBanks={initialData.banks}
         initialPaymentModes={initialData.paymentModes}
+        initialPaymentStatuses={initialData.paymentStatuses}
       />
     </div>
   );

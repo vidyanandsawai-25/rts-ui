@@ -48,6 +48,7 @@ import {
 import type { AdminApplicationGridRow } from '@/app/[locale]/rts/dashboard/rts-applications/actions';
 import type { PendingClearanceItem } from '@/lib/api/rts/rtspayment.service';
 import type { RTSAppealDashboardDetailsDto } from '@/types/rts/appeal.types';
+import { resolveSlaTimelineState } from '@/lib/utils/rts/application-grid';
 
 export type ReportDomain = RtsReportsQuery['domain'];
 
@@ -473,6 +474,10 @@ export default function RtsReportsCenterDashboard({
     try {
       const activeDeptObj = lookups.departments.find((d) => d.id === Number(selectedDeptId));
       const activeSvcObj = lookups.services.find((s) => s.id === Number(selectedServiceId));
+      const exportSlaCondition =
+        selectedSla === 'OVERDUE' || selectedSla === 'DUE_TODAY' || selectedSla === 'WITHIN_SLA'
+          ? selectedSla
+          : undefined;
 
       const appliedFilters = {
         Domain: activeDomain,
@@ -513,6 +518,7 @@ export default function RtsReportsCenterDashboard({
           toast.info(t('export.downloading'));
           exportData = await getAllApplicationsForExportAction({
             departmentId: selectedDeptId !== 'ALL' ? Number(selectedDeptId) : undefined,
+            departmentName: activeDeptObj?.departmentName,
             serviceId: selectedServiceId !== 'ALL' ? Number(selectedServiceId) : undefined,
             status: selectedStatus !== 'ALL' ? selectedStatus : undefined,
             fromDate: fromDate || undefined,
@@ -533,12 +539,13 @@ export default function RtsReportsCenterDashboard({
           toast.info(t('export.downloading'));
           exportData = await getAllApplicationsForExportAction({
             departmentId: selectedDeptId !== 'ALL' ? Number(selectedDeptId) : undefined,
+            departmentName: activeDeptObj?.departmentName,
             serviceId: selectedServiceId !== 'ALL' ? Number(selectedServiceId) : undefined,
             status: selectedStatus !== 'ALL' ? selectedStatus : undefined,
             fromDate: fromDate || undefined,
             toDate: toDate || undefined,
             search: searchText.trim() || undefined,
-          });
+          }, exportSlaCondition);
         }
         exportRtsSlaCompliance(exportData, {
           format,
@@ -623,6 +630,22 @@ export default function RtsReportsCenterDashboard({
         {s.includes('PROCESS') ? t('status.inProcess') : s.includes('CLEARANCE') ? t('status.pendingClearance') : t('status.pending')}
       </span>
     );
+  };
+
+  const renderTimelineStatusBadge = (row: AdminApplicationGridRow) => {
+    const timeline = resolveSlaTimelineState(row);
+
+    if (timeline.kind === 'overdue') {
+      return <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">{timeline.days} {t('table.daysOverdue')}</span>;
+    }
+    if (timeline.kind === 'dueToday') {
+      return <span className="rounded border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700">{t('table.dueToday')}</span>;
+    }
+    if (timeline.kind === 'left') {
+      return <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{timeline.days} {t('table.daysLeft')}</span>;
+    }
+
+    return <span className="text-xs text-slate-400">—</span>;
   };
 
   const formatPaymentMode = (mode: string | undefined | null) => {
@@ -736,7 +759,7 @@ export default function RtsReportsCenterDashboard({
               case 'createdDate':
                 return <span className="text-slate-600">{formatDate(row.createdDate)}</span>;
               case 'applicationNo':
-                return <><div className="font-mono font-bold text-slate-800">{row.applicationNo || '—'}</div>{row.demandNo && <div className="text-[10px] font-medium text-teal-700">{row.demandNo}</div>}</>;
+                return <span className="font-mono font-bold text-slate-800">{row.applicationNo || '—'}</span>;
               case 'citizenName':
                 return <span className="font-medium text-slate-800">{row.citizenName || '—'}</span>;
               case 'departmentName':
@@ -798,8 +821,17 @@ export default function RtsReportsCenterDashboard({
             case 'currentStatus': return renderStatusBadge(row.currentStatus);
             case 'assignedTo': return <span className="text-slate-600">{row.assignedToName || row.assignedTo || '—'}</span>;
             case 'expectedSlaDays': return <span className="font-mono text-slate-700">{row.expectedSlaDays || 7}</span>;
-            case 'remainingDays': return row.overdueDays && row.overdueDays > 0 ? <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">{row.overdueDays} {t('table.daysOverdue')}</span> : row.dueDays === 0 || row.remainingDays === 0 ? <span className="rounded border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700">{t('table.dueToday')}</span> : <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{row.remainingDays ?? 0} {t('table.daysLeft')}</span>;
-            case 'overdueDays': return row.overdueDays && row.overdueDays > 0 ? <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">{row.overdueDays} {t('table.breached')}</span> : <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{t('table.compliant')}</span>;
+            case 'remainingDays': return renderTimelineStatusBadge(row);
+            case 'overdueDays': {
+              const timeline = resolveSlaTimelineState(row);
+              if (timeline.kind === 'overdue') {
+                return <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">{timeline.days} {t('table.breached')}</span>;
+              }
+              if (timeline.kind === 'dueToday') {
+                return <span className="rounded border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700">{t('table.dueToday')}</span>;
+              }
+              return <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{t('table.compliant')}</span>;
+            }
             case 'propertyNo': return <span className="font-mono text-slate-600">{row.propertyNo || row.upicId || '—'}</span>;
             case 'remarks': return <span className="block max-w-xs truncate text-slate-500">{row.remarks || '—'}</span>;
             default: return '—';
@@ -1442,7 +1474,26 @@ export default function RtsReportsCenterDashboard({
               pageSize={pageSize}
               totalCount={totalCount}
               totalPages={totalPages}
-              getRowKey={(row, index) => String(row.transactionId ?? row.id ?? row.applicationId ?? index)}
+              getRowKey={(row, index) => {
+                const transactionId = Number(row.transactionId);
+                if (Number.isFinite(transactionId) && transactionId > 0) {
+                  return `payment-${transactionId}`;
+                }
+
+                const applicationNo = typeof row.applicationNo === 'string'
+                  ? row.applicationNo.trim()
+                  : '';
+                if (applicationNo) {
+                  return `application-${String(row.source ?? 'report')}-${applicationNo}`;
+                }
+
+                const id = Number(row.id ?? row.applicationId);
+                if (Number.isFinite(id) && id > 0) {
+                  return `record-${id}`;
+                }
+
+                return `row-${pageNumber}-${index}`;
+              }}
               emptyText={t('table.noRecords')}
               loadingText={t('table.loading')}
               maxBodyHeightClassName="min-h-[150px] max-h-auto"

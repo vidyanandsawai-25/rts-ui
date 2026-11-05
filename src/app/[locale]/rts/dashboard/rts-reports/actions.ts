@@ -11,13 +11,22 @@ import {
   type PendingClearanceQuery,
 } from '@/lib/api/rts/rtspayment.service';
 import { getApprovalApplicationsPaged } from '@/lib/api/rts/rts-application-approval.service';
+import {
+  getRtsApplicationDashboardData,
+  type RtsApplicationDashboardRequestInput,
+} from '@/lib/api/rts/rtsapplicationdashboard.service';
 import type { RtsApprovalApplicationListItem } from '@/types/rts/application-approval.types';
+import type { RtsApplicationDashboardApplicationItem } from '@/types/rts/rtsapplicationdashboard.types';
 import {
   getRtsApplicationsDashboardAction,
   type AdminApplicationGridRow,
   type RtsApplicationsDashboardFilters,
 } from '@/app/[locale]/rts/dashboard/rts-applications/actions';
-import { computeOverdueDays, computeRemainingDays } from '@/lib/utils/rts/application-grid';
+import {
+  computeOverdueDays,
+  computeRemainingDays,
+  resolveSlaTimelineState,
+} from '@/lib/utils/rts/application-grid';
 import type { DepartmentSummaryReportItem } from '@/lib/utils/rts/report-engine/rtsDomainReports';
 import { getAppealDashboardGrid } from '@/lib/api/rts/rtsappeal.service';
 import type { RTSAppealDashboardDetailsDto, RTSAppealQueryParameters } from '@/types/rts/appeal.types';
@@ -57,11 +66,66 @@ export interface RtsReportsPageData {
   totalAmount: number;
 }
 
+type SlaReportCondition = 'OVERDUE' | 'DUE_TODAY' | 'WITHIN_SLA';
+
+/**
+ * These departments are owned by the legacy OneSolution application dashboard,
+ * not the RTS approval-list API. They must never be combined page-by-page with
+ * approval data: the two APIs paginate and sort independently.
+ */
+const EXTERNAL_APPLICATION_DEPARTMENTS = new Set([
+  'property tax',
+  'water connection',
+  'trade license',
+]);
+
+function isExternalApplicationDepartment(departmentName: string | undefined): boolean {
+  return EXTERNAL_APPLICATION_DEPARTMENTS.has(departmentName?.trim().toLocaleLowerCase() ?? '');
+}
+
+function toExternalDashboardDate(
+  value: string | undefined,
+  boundary: 'start' | 'end'
+): string | null {
+  const date = value?.trim();
+  if (!date) return null;
+  return date.includes('T')
+    ? date
+    : `${date}T${boundary === 'start' ? '00:00:00' : '23:59:59.999'}`;
+}
+
 function parseSlaDays(sla: string | number | undefined | null): number {
   if (typeof sla === 'number') return Number.isFinite(sla) ? Math.max(0, sla) : 0;
   if (!sla) return 0;
   const parsed = parseInt(String(sla), 10);
   return Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
+}
+
+function matchesSlaReportCondition(
+  row: AdminApplicationGridRow,
+  condition: SlaReportCondition | undefined
+): boolean {
+  const slaState = resolveSlaTimelineState(row);
+  if (condition === 'OVERDUE') return slaState.kind === 'overdue';
+  if (condition === 'DUE_TODAY') return slaState.kind === 'dueToday';
+  if (condition === 'WITHIN_SLA') return slaState.kind === 'left';
+  return true;
+}
+
+function paginateReportRows(
+  rows: AdminApplicationGridRow[],
+  pageNumber: number,
+  pageSize: number
+): { rows: AdminApplicationGridRow[]; totalCount: number; totalPages: number } {
+  const totalCount = rows.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const normalizedPageNumber = Math.min(Math.max(1, pageNumber), totalPages);
+  const startIndex = (normalizedPageNumber - 1) * pageSize;
+  return {
+    rows: rows.slice(startIndex, startIndex + pageSize),
+    totalCount,
+    totalPages,
+  };
 }
 
 export interface RtsReportsFilterOptions {
@@ -195,20 +259,17 @@ export async function getRtsReportsPageDataAction(
         search: query.search,
       },
       pageNumber,
-      pageSize
+      pageSize,
+      query.domain === 'SLA_COMPLIANCE'
+        ? (query.sla === 'OVERDUE' || query.sla === 'DUE_TODAY' || query.sla === 'WITHIN_SLA'
+            ? query.sla
+            : undefined)
+        : undefined
     );
-    const rows = query.domain === 'SLA_COMPLIANCE'
-      ? result.rows.filter((row) => {
-          if (query.sla === 'OVERDUE') return (row.overdueDays || 0) > 0;
-          if (query.sla === 'DUE_TODAY') return row.dueDays === 0 || row.remainingDays === 0;
-          if (query.sla === 'WITHIN_SLA') return !row.overdueDays || row.overdueDays <= 0;
-          return true;
-        })
-      : result.rows;
 
     return {
       lookups,
-      applicationRows: rows,
+      applicationRows: result.rows,
       collectionItems: [],
       summaryItems: [],
       appealItems: [],
@@ -310,20 +371,178 @@ function mapApprovalAppToGridRow(app: RtsApprovalApplicationListItem): AdminAppl
   };
 }
 
+/** Maps the legacy application-dashboard contract into the report grid shape. */
+function mapExternalApplicationDashboardRow(
+  application: RtsApplicationDashboardApplicationItem
+): AdminApplicationGridRow {
+  const slaDays = parseSlaDays(application.sla);
+  const status = application.applicationStatus?.trim() || 'Pending';
+  const isActionable = status.toLowerCase() === 'pending' || status.toLowerCase() === 'submitted';
+  const assignedToName = application.userName?.trim() || '—';
+
+  return {
+    source: 'applicationDashboard',
+    applicationId: application.id > 0 ? application.id : 0,
+    applicationNo: application.applicationNo,
+    propertyNo: application.propertyNo?.trim() || null,
+    upicId: application.upicId?.trim() || null,
+    applicationDate: application.createdDate,
+    applicantName: application.applicantName?.trim() || '—',
+    serviceName: application.serviceName || 'Unknown Service',
+    serviceNameLocal: application.serviceNameLocal?.trim() || null,
+    departmentName: application.departmentName || 'Unknown Department',
+    departmentNameLocal: application.departmentNameLocal?.trim() || null,
+    currentStatus: status,
+    currentStageName: status.charAt(0).toUpperCase() + status.slice(1),
+    remarks: application.remark?.trim() || '—',
+    expectedSlaDays: slaDays,
+    remainingDays:
+      application.remainingDays != null
+        ? application.remainingDays
+        : isActionable
+          ? computeRemainingDays(application.createdDate, slaDays)
+          : null,
+    dueDays: application.dueDays ?? null,
+    overdueDays:
+      application.overdueDays != null
+        ? application.overdueDays
+        : isActionable
+          ? computeOverdueDays(application.createdDate, slaDays)
+          : null,
+    lastUpdatedDate: application.updatedDate || application.createdDate,
+    assignedTo: assignedToName,
+    assignedToName,
+    assignedToRole: '',
+    assignedUserId: application.userId ?? null,
+  };
+}
+
+/**
+ * Builds one complete, source-specific external result before applying the
+ * report page. The legacy endpoint currently returns its own small pages, so
+ * using one of those pages directly in a 25-row RTS report would make totals
+ * and navigation incorrect.
+ */
+async function getExternalApplicationsReportDataAction(
+  filters: Partial<RtsApplicationsDashboardFilters>,
+  pageNumber: number,
+  pageSize: number,
+  slaCondition?: SlaReportCondition
+): Promise<{ rows: AdminApplicationGridRow[]; totalCount: number; totalPages: number }> {
+  const payload: RtsApplicationDashboardRequestInput = {
+    ApplicationNo: filters.applicationNo ?? filters.search ?? null,
+    ApplicationStatus: filters.status ?? null,
+    DepartmentName: filters.departmentName ?? null,
+    ServiceId: filters.serviceId ?? null,
+    FromDate: toExternalDashboardDate(filters.fromDate, 'start'),
+    ToDate: toExternalDashboardDate(filters.toDate, 'end'),
+    PageNumber: 1,
+    // The legacy API may cap this to 10. Its response pageSize is honoured
+    // below when loading the remaining source pages.
+    PageSize: Math.max(pageSize, 100),
+  };
+  const firstResponse = await getRtsApplicationDashboardData(payload);
+  if (!firstResponse.status) {
+    return { rows: [], totalCount: 0, totalPages: 1 };
+  }
+
+  const firstItems = firstResponse.data.applicationDahboardData ?? [];
+  const sourceTotalCount = firstResponse.data.totalRecords ?? firstItems.length;
+  const fullResponse =
+    sourceTotalCount > firstItems.length
+      ? await getRtsApplicationDashboardData({
+          ...payload,
+          PageNumber: 1,
+          // This endpoint supports an export-sized page, unlike the approval
+          // API which is capped at 100 records per request.
+          PageSize: sourceTotalCount,
+        })
+      : firstResponse;
+  const fullItems = fullResponse.status ? (fullResponse.data.applicationDahboardData ?? []) : firstItems;
+  const sourcePageSize = Math.max(
+    1,
+    fullResponse.data.pageSize ?? (fullItems.length > 0 ? fullItems.length : pageSize)
+  );
+  const sourceTotalPages = Math.max(1, Math.ceil(sourceTotalCount / sourcePageSize));
+  const additionalResponses = await Promise.all(
+    Array.from({ length: Math.max(0, sourceTotalPages - 1) }, (_, index) =>
+      getRtsApplicationDashboardData({ ...payload, PageNumber: index + 2, PageSize: sourcePageSize })
+    )
+  );
+  const sourceItems = [
+    ...fullItems,
+    ...additionalResponses.flatMap((response) =>
+      response.status ? (response.data.applicationDahboardData ?? []) : []
+    ),
+  ];
+  const search = filters.search?.trim().toLocaleLowerCase();
+  const normalizedStatus = filters.status?.trim().toLocaleLowerCase();
+  const status = normalizedStatus === 'all' ? undefined : normalizedStatus;
+  const departmentName = filters.departmentName?.trim().toLocaleLowerCase();
+  const fromDate = filters.fromDate ? new Date(`${filters.fromDate}T00:00:00`) : null;
+  const toDate = filters.toDate ? new Date(`${filters.toDate}T23:59:59.999`) : null;
+  const filteredItems = sourceItems.filter((item) => {
+    if (filters.serviceId != null && item.serviceId !== filters.serviceId) return false;
+    if (departmentName && item.departmentName?.trim().toLocaleLowerCase() !== departmentName) return false;
+    if (status && item.applicationStatus?.trim().toLocaleLowerCase() !== status) return false;
+    if (search) {
+      const searchable = `${item.applicationNo} ${item.applicantName ?? ''} ${item.serviceName} ${item.departmentName}`
+        .toLocaleLowerCase();
+      if (!searchable.includes(search)) return false;
+    }
+    const applicationDate = item.createdDate ? new Date(item.createdDate) : null;
+    if (fromDate && (!applicationDate || applicationDate < fromDate)) return false;
+    if (toDate && (!applicationDate || applicationDate > toDate)) return false;
+    return true;
+  });
+  return paginateReportRows(
+    filteredItems
+      .map(mapExternalApplicationDashboardRow)
+      .filter((row) => matchesSlaReportCondition(row, slaCondition)),
+    pageNumber,
+    pageSize
+  );
+}
+
+async function getAllApprovalApplicationsForReport(
+  params: Parameters<typeof getApprovalApplicationsPaged>[0]
+): Promise<RtsApprovalApplicationListItem[]> {
+  const firstPage = await getApprovalApplicationsPaged({ ...params, pageNumber: 1, pageSize: 100 });
+  const sourcePageSize = Math.max(1, firstPage.pageSize || firstPage.applications.length || 100);
+  const totalPages = Math.max(1, Math.ceil(firstPage.totalCount / sourcePageSize));
+  const additionalPages = await Promise.all(
+    Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
+      getApprovalApplicationsPaged({ ...params, pageNumber: index + 2, pageSize: sourcePageSize })
+    )
+  );
+  return [firstPage, ...additionalPages].flatMap((page) => page.applications);
+}
+
 /**
  * 2. Fetch Applications Report Data (Flexible Page Size)
  */
 export async function getRtsApplicationsReportDataAction(
   filters: Partial<RtsApplicationsDashboardFilters> = {},
   pageNumber = 1,
-  pageSize = 25
+  pageSize = 25,
+  slaCondition?: SlaReportCondition
 ): Promise<{
   rows: AdminApplicationGridRow[];
   totalCount: number;
   totalPages: number;
 }> {
+  const isExternalDepartment = isExternalApplicationDepartment(filters.departmentName);
+
+  // Property Tax, Water Connection and Trade License records belong to the
+  // legacy source. Query it alone so a department selection can never display
+  // rows from a different source. "All Departments" deliberately stays on the
+  // authoritative RTS approval API until a backend aggregation endpoint exists.
+  if (isExternalDepartment) {
+    return getExternalApplicationsReportDataAction(filters, pageNumber, pageSize, slaCondition);
+  }
+
   try {
-    const pagedResult = await getApprovalApplicationsPaged({
+    const requestParams = {
       pageNumber,
       pageSize,
       departmentId: filters.departmentId,
@@ -335,7 +554,10 @@ export async function getRtsApplicationsReportDataAction(
       toDate: filters.toDate,
       sortBy: filters.sortBy,
       sortOrder: filters.sortOrder,
-    });
+    };
+    const pagedResult = slaCondition
+      ? undefined
+      : await getApprovalApplicationsPaged(requestParams);
 
     if (pagedResult && Array.isArray(pagedResult.applications) && pagedResult.applications.length > 0) {
       const rows = pagedResult.applications.map(mapApprovalAppToGridRow);
@@ -348,23 +570,25 @@ export async function getRtsApplicationsReportDataAction(
         totalPages,
       };
     }
+
+    if (slaCondition) {
+      const allApplications = await getAllApprovalApplicationsForReport(requestParams);
+      return paginateReportRows(
+        allApplications.map(mapApprovalAppToGridRow).filter((row) => matchesSlaReportCondition(row, slaCondition)),
+        pageNumber,
+        pageSize
+      );
+    }
   } catch (err) {
-    console.warn('getApprovalApplicationsPaged failed, falling back to dashboard action:', err);
+    console.warn('getApprovalApplicationsPaged failed for reports:', err);
   }
 
-  // Fallback to getRtsApplicationsDashboardAction
-  const result = await getRtsApplicationsDashboardAction({
-    ...filters,
-    pageNumber,
-  });
-
-  const totalCount = result.pagination?.totalCount ?? result.rows.length;
-  const totalPages = result.pagination?.totalPages ?? Math.max(1, Math.ceil(totalCount / pageSize));
-
+  // Do not fall back to the dashboard's two-source merger here. It combines
+  // independently paginated APIs, which makes report filters and totals lie.
   return {
-    rows: result.rows,
-    totalCount,
-    totalPages,
+    rows: [],
+    totalCount: 0,
+    totalPages: 1,
   };
 }
 
@@ -372,12 +596,21 @@ export async function getRtsApplicationsReportDataAction(
  * 3. Fetch Full Applications Data for Export (up to 10,000)
  */
 export async function getAllApplicationsForExportAction(
-  filters: Partial<RtsApplicationsDashboardFilters> = {}
+  filters: Partial<RtsApplicationsDashboardFilters> = {},
+  slaCondition?: SlaReportCondition
 ): Promise<AdminApplicationGridRow[]> {
+  if (isExternalApplicationDepartment(filters.departmentName)) {
+    const result = await getExternalApplicationsReportDataAction(
+      filters,
+      1,
+      10_000,
+      slaCondition
+    );
+    return result.rows;
+  }
+
   try {
-    const pagedResult = await getApprovalApplicationsPaged({
-      pageNumber: 1,
-      pageSize: 5000,
+    const allApplications = await getAllApprovalApplicationsForReport({
       departmentId: filters.departmentId,
       serviceId: filters.serviceId,
       search: filters.search,
@@ -388,19 +621,14 @@ export async function getAllApplicationsForExportAction(
       sortBy: filters.sortBy,
       sortOrder: filters.sortOrder,
     });
-
-    if (pagedResult && Array.isArray(pagedResult.applications) && pagedResult.applications.length > 0) {
-      return pagedResult.applications.map(mapApprovalAppToGridRow);
-    }
+    return allApplications
+      .map(mapApprovalAppToGridRow)
+      .filter((row) => matchesSlaReportCondition(row, slaCondition));
   } catch (err) {
-    console.warn('getAllApplicationsForExportAction approval paged error:', err);
+    console.warn('getAllApplicationsForExportAction approval export error:', err);
   }
 
-  const result = await getRtsApplicationsDashboardAction({
-    ...filters,
-    pageNumber: 1,
-  });
-  return result.rows;
+  return [];
 }
 
 /**

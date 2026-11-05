@@ -2,6 +2,46 @@ import type { RtsApplicationApiApplicantDetail } from "@/types/rts/rts-applicati
 
 const MS_PER_DAY = 86_400_000;
 
+export type SlaTimelineState =
+  | { kind: "left"; days: number }
+  | { kind: "dueToday"; days: 0 }
+  | { kind: "overdue"; days: number }
+  | { kind: "unknown"; days: null };
+
+/**
+ * Normalizes SLA fields returned by the different application sources.
+ *
+ * Some APIs populate `overdueDays` as a positive number, while others only
+ * provide a signed `remainingDays` value (negative means overdue). Keeping
+ * this interpretation in one place prevents a value such as `-16 Days Left`.
+ */
+export function resolveSlaTimelineState({
+  remainingDays,
+  dueDays,
+  overdueDays,
+}: {
+  remainingDays?: number | null;
+  dueDays?: number | null;
+  overdueDays?: number | null;
+}): SlaTimelineState {
+  if (typeof overdueDays === "number" && Number.isFinite(overdueDays) && overdueDays > 0) {
+    return { kind: "overdue", days: overdueDays };
+  }
+
+  if (typeof remainingDays === "number" && Number.isFinite(remainingDays)) {
+    if (remainingDays < 0) return { kind: "overdue", days: Math.abs(remainingDays) };
+    if (remainingDays === 0) return { kind: "dueToday", days: 0 };
+    return { kind: "left", days: remainingDays };
+  }
+
+  if (dueDays === 0) return { kind: "dueToday", days: 0 };
+  if (typeof dueDays === "number" && Number.isFinite(dueDays) && dueDays < 0) {
+    return { kind: "overdue", days: Math.abs(dueDays) };
+  }
+
+  return { kind: "unknown", days: null };
+}
+
 export function computeElapsedDays(submittedDate: string): number {
   return Math.max(0, Math.floor((Date.now() - new Date(submittedDate).getTime()) / MS_PER_DAY));
 }

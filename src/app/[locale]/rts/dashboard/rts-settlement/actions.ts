@@ -6,6 +6,7 @@ import {
   getBanks,
   getClearanceStats,
   getPaymentModes,
+  getPaymentStatusOptions,
   getPendingClearancePayments,
   type PagedItemsResult,
   type PendingClearanceItem,
@@ -13,6 +14,7 @@ import {
   type PendingClearanceStats,
   type RTSBankLookup,
   type RTSPaymentModeLookup,
+  type RTSPaymentStatusLookup,
 } from '@/lib/api/rts/rtspayment.service';
 import { getUserIdFromCookies } from '@/lib/utils/cookie';
 
@@ -21,6 +23,7 @@ export interface SettlementInitialData {
   stats: PendingClearanceStats;
   banks: RTSBankLookup[];
   paymentModes: RTSPaymentModeLookup[];
+  paymentStatuses: RTSPaymentStatusLookup[];
 }
 
 const EMPTY_STATS: PendingClearanceStats = {
@@ -56,7 +59,7 @@ export async function getSettlementInitialDataAction(
   const currentUserId = getUserIdFromCookies(cookieStore);
   const paymentQuery = currentUserId ? { ...query, userId: currentUserId } : null;
 
-  const [payments, stats, banks, paymentModes] = await Promise.allSettled([
+  const [payments, stats, banks, paymentModes, paymentStatuses] = await Promise.allSettled([
     paymentQuery
       ? getPendingClearancePayments(paymentQuery)
       : Promise.resolve(emptyPayments(query)),
@@ -65,6 +68,7 @@ export async function getSettlementInitialDataAction(
       : Promise.resolve(EMPTY_STATS),
     getBanks(),
     getPaymentModes(),
+    getPaymentStatusOptions(),
   ]);
 
   return {
@@ -72,5 +76,6 @@ export async function getSettlementInitialDataAction(
     stats: stats.status === 'fulfilled' ? stats.value : EMPTY_STATS,
     banks: banks.status === 'fulfilled' ? banks.value : [],
     paymentModes: paymentModes.status === 'fulfilled' ? paymentModes.value : [],
+    paymentStatuses: paymentStatuses.status === 'fulfilled' ? paymentStatuses.value : [],
   };
 }
