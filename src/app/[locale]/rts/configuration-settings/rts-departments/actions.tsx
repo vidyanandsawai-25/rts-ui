@@ -22,15 +22,19 @@ type ConfigDepartment = {
 
 function toConfigDepartment(department: {
   id: number;
-  departmentName: string;
+  departmentName?: string | null;
   departmentNameLocal?: string | null;
   departmentIcon?: string | null;
   displayOrder?: number;
   isActive: boolean;
 }): ConfigDepartment {
+  // Historical rows can lack the current API field name. Keep the
+  // configuration page resilient while still exposing such rows to admins.
+  const legacyName = (department as { name?: string | null }).name;
+
   return {
     id: String(department.id),
-    name: department.departmentName,
+    name: department.departmentName?.trim() || legacyName?.trim() || "",
     localName: department.departmentNameLocal ?? null,
     icon: department.departmentIcon ?? null,
     displayOrder: department.displayOrder ?? 0,

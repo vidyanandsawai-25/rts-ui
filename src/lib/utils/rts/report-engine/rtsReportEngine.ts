@@ -345,11 +345,35 @@ export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
             totalAmountSum += val;
           }
 
-          // Special status pill rendering
+          // Status and SLA cells need an explicit visual state in print/PDF;
+          // text alone is difficult to scan in wide landscape report tables.
           let formattedCell = String(val ?? '');
           const lower = formattedCell.toLowerCase();
-          if (col.header.toLowerCase().includes('status')) {
-            if (lower.includes('approved') || lower.includes('cleared') || lower.includes('success')) {
+          let cellClassName = '';
+
+          const isSlaTimelineColumn =
+            col.header === 'Days Elapsed / Status' || col.header === 'Days Remaining / Overdue';
+          if (isSlaTimelineColumn) {
+            if (lower.startsWith('breached') || lower.includes('days overdue')) {
+              formattedCell = `<span class="sla-pill sla-breached">${formattedCell}</span>`;
+              cellClassName = 'sla-cell-breached';
+            } else if (lower === 'due today') {
+              formattedCell = `<span class="sla-pill sla-due-today">${formattedCell}</span>`;
+              cellClassName = 'sla-cell-due-today';
+            } else if (lower.startsWith('on track') || lower.includes('days remaining') || lower === 'compliant') {
+              formattedCell = `<span class="sla-pill sla-compliant">${formattedCell}</span>`;
+              cellClassName = 'sla-cell-compliant';
+            }
+          }
+
+          const isStatusColumn =
+            col.key === 'currentStatus' ||
+            col.header.toLowerCase().includes('status') ||
+            col.header.toLowerCase().includes('workflow stage');
+          if (isStatusColumn) {
+            if (lower.includes('document verified')) {
+              formattedCell = `<span class="status-pill status-document-verified">${formattedCell}</span>`;
+            } else if (lower.includes('application verified') || lower.includes('approved') || lower.includes('cleared') || lower.includes('success')) {
               formattedCell = `<span class="status-pill status-approved">${formattedCell}</span>`;
             } else if (lower.includes('pending') || lower.includes('process')) {
               formattedCell = `<span class="status-pill status-pending">${formattedCell}</span>`;
@@ -361,12 +385,12 @@ export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
               lower.includes('canceled')
             ) {
               formattedCell = `<span class="status-pill status-rejected">${formattedCell}</span>`;
-            } else if (lower === 'reverted') {
+            } else if (lower.includes('reverted')) {
               formattedCell = `<span class="status-pill status-reverted">${formattedCell}</span>`;
             }
           }
 
-          return `<td style="text-align: ${col.align || 'left'};">${formattedCell}</td>`;
+          return `<td${cellClassName ? ` class="${cellClassName}"` : ''} style="text-align: ${col.align || 'left'};">${formattedCell}</td>`;
         })
         .join('');
       return `<tr class="${isEven ? 'even-row' : 'odd-row'}">${cells}</tr>`;
@@ -471,9 +495,26 @@ export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
       text-align: center;
     }
     .status-approved { background-color: #dcfce7; color: #15803d; }
+    .status-document-verified { background-color: #fef3c7; color: #a16207; }
     .status-pending { background-color: #fef3c7; color: #b45309; }
     .status-rejected { background-color: #fee2e2; color: #b91c1c; }
-    .status-reverted { background-color: #f3e8ff; color: #7e22ce; }
+    .status-reverted { background-color: #ffedd5; color: #c2410c; }
+    .sla-pill {
+      display: inline-block;
+      max-width: 100%;
+      padding: 3px 6px;
+      border-radius: 4px;
+      font-size: 8px;
+      font-weight: 700;
+      line-height: 1.3;
+      text-align: center;
+    }
+    .sla-cell-compliant { background-color: #f0fdf4; }
+    .sla-cell-due-today { background-color: #fff7ed; }
+    .sla-cell-breached { background-color: #fff1f2; }
+    .sla-compliant { background-color: #dcfce7; color: #15803d; }
+    .sla-due-today { background-color: #fef3c7; color: #b45309; }
+    .sla-breached { background-color: #fee2e2; color: #b91c1c; }
     .footer {
       border-top: 1px solid #cbd5e1;
       padding-top: 8px;

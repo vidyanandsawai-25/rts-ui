@@ -24,7 +24,7 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button, Card, DatePicker, MasterTable, MultiSelect, Select, Tab, TabList, Tabs, type Column } from '@/components/common';
+import { Badge, Button, Card, DatePicker, MasterTable, MultiSelect, Select, Tab, TabList, Tabs, type Column } from '@/components/common';
 import { FirstPageButton, LastPageButton, NextPageButton, PageNumberButton, PrevPageButton } from '@/components/common/ActionButtons';
 import RtsExportDropdown from '@/components/modules/rts/reports/RtsExportDropdown';
 import {
@@ -49,6 +49,7 @@ import type { AdminApplicationGridRow } from '@/app/[locale]/rts/dashboard/rts-a
 import type { PendingClearanceItem } from '@/lib/api/rts/rtspayment.service';
 import type { RTSAppealDashboardDetailsDto } from '@/types/rts/appeal.types';
 import { resolveSlaTimelineState } from '@/lib/utils/rts/application-grid';
+import { getRtsApplicationStatusBadgeProps } from '@/lib/utils/rts/application-status-badge';
 
 export type ReportDomain = RtsReportsQuery['domain'];
 
@@ -632,6 +633,23 @@ export default function RtsReportsCenterDashboard({
     );
   };
 
+  /**
+   * Application Register and SLA reports represent workflow status, not payment
+   * status. Keep their appearance aligned with the Applications dashboard and
+   * retain the server-provided status label instead of falling back to Pending.
+   */
+  const renderApplicationStatusBadge = (statusStr: string | null | undefined) => {
+    const status = statusStr?.trim();
+
+    if (!status) return <span className="text-xs text-slate-400">—</span>;
+
+    return (
+      <Badge size="sm" {...getRtsApplicationStatusBadgeProps(status)}>
+        {status}
+      </Badge>
+    );
+  };
+
   const renderTimelineStatusBadge = (row: AdminApplicationGridRow) => {
     const timeline = resolveSlaTimelineState(row);
 
@@ -818,7 +836,7 @@ export default function RtsReportsCenterDashboard({
             case 'applicantName': return <span className="font-medium text-slate-800">{row.applicantName || '—'}</span>;
             case 'departmentName': return <span className="text-slate-600">{isMr && row.departmentNameLocal ? row.departmentNameLocal : row.departmentName || '—'}</span>;
             case 'serviceName': return <span className="font-medium text-slate-700">{isMr && row.serviceNameLocal ? row.serviceNameLocal : row.serviceName || '—'}</span>;
-            case 'currentStatus': return renderStatusBadge(row.currentStatus);
+            case 'currentStatus': return renderApplicationStatusBadge(row.currentStatus);
             case 'assignedTo': return <span className="text-slate-600">{row.assignedToName || row.assignedTo || '—'}</span>;
             case 'expectedSlaDays': return <span className="font-mono text-slate-700">{row.expectedSlaDays || 7}</span>;
             case 'remainingDays': return renderTimelineStatusBadge(row);

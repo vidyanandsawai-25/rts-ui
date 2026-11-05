@@ -9,6 +9,7 @@ import type { AdminApplicationGridRow } from '@/app/[locale]/rts/dashboard/rts-a
 import type { PendingClearanceItem as PendingClearanceItemDto } from '@/lib/api/rts/rtspayment.service';
 import type { RTSAppealDashboardDetailsDto } from '@/types/rts/appeal.types';
 import { getUlbDataFromCookies } from '@/lib/utils/cookie';
+import { resolveSlaTimelineState } from '@/lib/utils/rts/application-grid';
 
 export type ReportExportFormat = 'excel' | 'csv' | 'pdf';
 
@@ -170,13 +171,11 @@ export function exportRtsApplications(
       key: 'remainingDays',
       width: 24,
       align: 'center',
-      formatter: (val, row) => {
-        if (row.overdueDays && row.overdueDays > 0) {
-          return `${row.overdueDays} Days Overdue`;
-        }
-        if (val !== null && val !== undefined) {
-          return `${val} Days Remaining`;
-        }
+      formatter: (_val, row) => {
+        const timeline = resolveSlaTimelineState(row);
+        if (timeline.kind === 'overdue') return `${timeline.days} Days Overdue`;
+        if (timeline.kind === 'dueToday') return 'DUE TODAY';
+        if (timeline.kind === 'left') return `${timeline.days} Days Remaining`;
         return '—';
       },
     },
@@ -574,15 +573,10 @@ export function exportRtsSlaCompliance(
       width: 20,
       align: 'center',
       formatter: (_val, row) => {
-        if (row.overdueDays && row.overdueDays > 0) {
-          return `BREACHED (${row.overdueDays} Days Overdue)`;
-        }
-        if (row.dueDays === 0 || row.remainingDays === 0) {
-          return 'DUE TODAY';
-        }
-        if (row.remainingDays !== null && row.remainingDays !== undefined) {
-          return `ON TRACK (${row.remainingDays} Days Left)`;
-        }
+        const timeline = resolveSlaTimelineState(row);
+        if (timeline.kind === 'overdue') return `BREACHED (${timeline.days} Days Overdue)`;
+        if (timeline.kind === 'dueToday') return 'DUE TODAY';
+        if (timeline.kind === 'left') return `ON TRACK (${timeline.days} Days Left)`;
         return 'COMPLIANT';
       },
     },

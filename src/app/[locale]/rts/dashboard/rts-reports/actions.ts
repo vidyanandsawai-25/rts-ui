@@ -147,11 +147,11 @@ export interface RtsReportsFilterOptions {
  */
 export async function getRtsReportsLookupsAction(): Promise<RtsReportsFilterOptions> {
   const [departments, services, banks, modes, paymentStatuses] = await Promise.all([
-    getAllRtsDepartments().catch((err) => {
+    getAllRtsDepartments({ IsActive: true }).catch((err) => {
       console.error('Error fetching departments for reports:', err);
       return [];
     }),
-    getAllRtsServices().catch((err) => {
+    getAllRtsServices({ IsActive: true }).catch((err) => {
       console.error('Error fetching services for reports:', err);
       return [];
     }),
@@ -170,12 +170,12 @@ export async function getRtsReportsLookupsAction(): Promise<RtsReportsFilterOpti
   ]);
 
   return {
-    departments: (departments || []).map((d) => ({
+    departments: (departments || []).filter((department) => department.isActive).map((d) => ({
       id: d.id,
       departmentName: d.departmentName,
       departmentNameLocal: d.departmentNameLocal,
     })),
-    services: (services || []).map((s) => ({
+    services: (services || []).filter((service) => service.isActive).map((s) => ({
       id: s.id,
       serviceName: s.serviceName,
       serviceNameLocal: s.serviceNameLocal,
