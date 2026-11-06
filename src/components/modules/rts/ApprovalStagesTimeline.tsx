@@ -69,10 +69,15 @@ function getStageVisualState(
 ): StageVisualState {
   const status = getNormalizedStatus(stage);
 
-  // A terminal decision stops visual progression, even if a later stage is current.
-  if (terminalStageIndex >= 0 && index > terminalStageIndex) return 'pending';
+  // The API may retain a terminal result for more than one stage when an
+  // application is returned to the citizen. Always render those recorded
+  // results before applying the workflow-progression fallback below.
   if (status.includes('reject')) return 'rejected';
   if (status.includes('return') || status.includes('revert')) return 'returned';
+
+  // A terminal decision stops inferred visual progression for later stages
+  // only when they do not carry their own authoritative status.
+  if (terminalStageIndex >= 0 && index > terminalStageIndex) return 'pending';
   if (isPaymentStatus(status)) return 'current';
   if (status.includes('in progress')) return 'current';
   if (isCorrectionRequiredStatus(status)) {

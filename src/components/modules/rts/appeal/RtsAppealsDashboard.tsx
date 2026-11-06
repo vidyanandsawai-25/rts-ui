@@ -1,18 +1,14 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Scale,
-  Search,
-  RefreshCw,
   Clock,
   CheckCircle2,
   XCircle,
   RotateCcw,
   AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
   Gavel,
   Layers,
 } from 'lucide-react';
@@ -21,53 +17,65 @@ import type {
   RTSAppealDashboardCardsCountDto,
   RTSAppealDashboardDetailsDto,
   RTSAppealProcessDetailsDto,
-  RTSAppealQueryParameters,
 } from '@/types/rts/appeal.types';
 import {
-  getAppealDashboardCardsAction,
-  getAppealDashboardGridAction,
   getAppealProcessDetailsAction,
 } from '@/app/[locale]/rts/appeals/actions';
+import {
+  Badge,
+  Button,
+  Card,
+  MasterTable,
+  SearchInput,
+  Select,
+  ViewButton,
+} from '@/components/common';
+import type { Column } from '@/components/common/MasterTable';
 import RtsAppealProcessDrawer from './RtsAppealProcessDrawer';
 
 interface RtsAppealsDashboardProps {
   locale: string;
+  cards: RTSAppealDashboardCardsCountDto;
+  grid: {
+    items: RTSAppealDashboardDetailsDto[];
+    totalCount: number;
+    pageNumber: number;
+    pageSize: number;
+    totalPages?: number;
+  };
+  filters: {
+    search: string;
+    status: string;
+    tier: string;
+  };
 }
 
-export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps) {
+type AppealGridRow = RTSAppealDashboardDetailsDto & Record<string, unknown>;
+
+export default function RtsAppealsDashboard({
+  locale,
+  cards,
+  grid,
+  filters,
+}: RtsAppealsDashboardProps) {
   const isMr = locale === 'mr';
   const isHi = locale === 'hi';
+  const pathname = usePathname();
+  const router = useRouter();
 
-  // ── States ─────────────────────────────────────────────────────────────────
-  const [cards, setCards] = useState<RTSAppealDashboardCardsCountDto>({
-    totalAppeals: 0,
-    pendingAppeals: 0,
-    approvedAppeals: 0,
-    rejectedAppeals: 0,
-    returnedAppeals: 0,
-    firstAppeals: 0,
-    secondAppeals: 0,
-    delayedAppeals: 0,
-  });
-
-  const [gridItems, setGridItems] = useState<RTSAppealDashboardDetailsDto[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [pageNumber, setPageNumber] = useState(1);
-  const pageSize = 10;
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [levelFilter, setLevelFilter] = useState<number | undefined>(undefined);
-
-  const [isLoadingCards, setIsLoadingCards] = useState(true);
-  const [isLoadingGrid, setIsLoadingGrid] = useState(true);
+  // Search is kept local only while typing. Every applied filter is URL-backed.
+  const [searchTerm, setSearchTerm] = useState(filters.search);
 
   // Drawer states
   const [appealDetails, setAppealDetails] = useState<RTSAppealProcessDetailsDto | null>(null);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const statusFilter = filters.status;
+  const levelFilter = filters.tier ? Number(filters.tier) : undefined;
+  const { items: gridItems, totalCount, pageNumber, pageSize } = grid;
 
   // ── Translations ───────────────────────────────────────────────────────────
-  const t = {
+  const t = useMemo(() => ({
     title: isMr ? 'अपील व्यवस्थापन केंद्र' : isHi ? 'अपील प्रबंधन केंद्र' : 'Appeals Management Center',
     subtitle: isMr
       ? 'महाराष्ट्र लोकसेवा हक्क अधिनियम २०१५ (MRTSA) अंतर्गत प्रथम व द्वितीय अपीलीय सुनावणी'
@@ -101,56 +109,52 @@ export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps
     noRecords: isMr ? 'कोणतेही अपील आढळले नाही' : isHi ? 'कोई अपील नहीं मिली' : 'No appeal records found',
     showing: isMr ? 'दर्शवित आहे' : isHi ? 'दिखा रहा है' : 'Showing',
     of: isMr ? 'पैकी' : isHi ? 'में से' : 'of',
-  };
+  }), [isHi, isMr]);
 
-  // ── Load Data ──────────────────────────────────────────────────────────────
-  const fetchCards = useCallback(async () => {
-    setIsLoadingCards(true);
-    try {
-      const data = await getAppealDashboardCardsAction();
-      setCards(data);
-    } catch {
-      toast.error(isMr ? 'डॅशबोर्ड आकडेवारी लोड करण्यात त्रुटी आली' : 'Failed to load card statistics');
-    } finally {
-      setIsLoadingCards(false);
-    }
-  }, [isMr]);
+  const updateUrl = useCallback((changes: Partial<{
+    search: string;
+    status: string;
+    tier: string;
+    pageNumber: string;
+  }>) => {
+    const next = {
+      search: filters.search,
+      status: filters.status,
+      tier: filters.tier,
+      pageNumber: String(grid.pageNumber),
+      ...changes,
+    };
+    const params = new URLSearchParams(window.location.search);
+    ['search', 'status', 'tier', 'pageNumber'].forEach((key) => params.delete(key));
 
-  const fetchGrid = useCallback(async () => {
-    setIsLoadingGrid(true);
-    try {
-      const params: RTSAppealQueryParameters = {
-        searchTerm: searchTerm.trim() || undefined,
-        appealStatus: statusFilter !== 'All' ? statusFilter : undefined,
-        appealLevel: levelFilter,
-        pageNumber,
-        pageSize,
-        sortBy: 'CreatedDate',
-        sortOrder: 'desc',
-      };
-      const result = await getAppealDashboardGridAction(params);
-      setGridItems(result.items);
-      setTotalCount(result.totalCount);
-    } catch {
-      toast.error(isMr ? 'अपील सूची लोड करण्यात त्रुटी आली' : 'Failed to load appeals grid');
-    } finally {
-      setIsLoadingGrid(false);
-    }
-  }, [searchTerm, statusFilter, levelFilter, pageNumber, pageSize, isMr]);
+    if (next.search.trim()) params.set('search', next.search.trim());
+    if (next.status !== 'All') params.set('status', next.status);
+    if (next.tier) params.set('tier', next.tier);
+    if (next.pageNumber !== '1') params.set('pageNumber', next.pageNumber);
+
+    const query = params.toString();
+    router.push(query ? `${pathname}?${query}` : pathname);
+  }, [filters, grid.pageNumber, pathname, router]);
 
   useEffect(() => {
-    fetchCards();
-  }, [fetchCards]);
+    const timeoutId = window.setTimeout(() => {
+      setSearchTerm(filters.search);
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
+  }, [filters.search]);
 
   useEffect(() => {
-    fetchGrid();
-  }, [fetchGrid]);
+    if (searchTerm === filters.search) return;
+    const timeoutId = window.setTimeout(() => {
+      updateUrl({ search: searchTerm, pageNumber: '1' });
+    }, 400);
+    return () => window.clearTimeout(timeoutId);
+  }, [filters.search, searchTerm, updateUrl]);
 
-  const handleRefresh = () => {
-    fetchCards();
-    fetchGrid();
+  const handleRefresh = useCallback(() => {
+    router.refresh();
     toast.success(isMr ? 'डेटा ताजा केला गेला' : 'Data refreshed');
-  };
+  }, [isMr, router]);
 
   // ── Open Drawer ────────────────────────────────────────────────────────────
   const handleOpenAppealDetails = async (appealId: number) => {
@@ -167,20 +171,26 @@ export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps
   };
 
   const handleCardFilterClick = (statusKey: string, levelVal?: number) => {
-    setStatusFilter(statusKey);
-    setLevelFilter(levelVal);
-    setPageNumber(1);
+    updateUrl({
+      status: statusKey,
+      tier: levelVal ? String(levelVal) : '',
+      pageNumber: '1',
+    });
   };
 
   // ── Metric Cards Config ────────────────────────────────────────────────────
+  const getPercentage = (value: number) =>
+    cards.totalAppeals > 0 ? Math.round((value / cards.totalAppeals) * 100) : 0;
+
   const metricCards = [
     {
       id: 'total',
       label: isMr ? 'एकूण अपीले' : isHi ? 'कुल अपीलें' : 'Total Appeals',
       count: cards.totalAppeals,
-      icon: <Scale className="h-5 w-5 text-blue-600" />,
-      border: 'border-blue-200',
-      bg: 'bg-blue-50/50',
+      icon: <Scale className="size-5" strokeWidth={2.5} />,
+      borderClassName: 'border-l-[#2563EB]',
+      valueClassName: 'text-slate-900',
+      iconClassName: 'border-blue-100 bg-blue-50 text-[#2563EB]',
       activeBorder: 'border-blue-600 ring-2 ring-blue-500/20',
       onClick: () => handleCardFilterClick('All', undefined),
       isActive: statusFilter === 'All' && levelFilter === undefined,
@@ -189,9 +199,11 @@ export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps
       id: 'pending',
       label: isMr ? 'सुनावणी प्रलंबित' : isHi ? 'सुनवाई लंबित' : 'Pending Adjudication',
       count: cards.pendingAppeals,
-      icon: <Clock className="h-5 w-5 text-amber-600" />,
-      border: 'border-amber-200',
-      bg: 'bg-amber-50/50',
+      percentage: getPercentage(cards.pendingAppeals),
+      icon: <Clock className="size-5" strokeWidth={2.5} />,
+      borderClassName: 'border-l-[#F59E0B]',
+      valueClassName: 'text-[#F59E0B]',
+      iconClassName: 'border-amber-100 bg-amber-50 text-[#F59E0B]',
       activeBorder: 'border-amber-600 ring-2 ring-amber-500/20',
       onClick: () => handleCardFilterClick('Pending', undefined),
       isActive: statusFilter === 'Pending',
@@ -200,9 +212,11 @@ export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps
       id: 'approved',
       label: isMr ? 'मंजूर अपीले' : isHi ? 'स्वीकृत अपीलें' : 'Allowed / Relief',
       count: cards.approvedAppeals,
-      icon: <CheckCircle2 className="h-5 w-5 text-emerald-600" />,
-      border: 'border-emerald-200',
-      bg: 'bg-emerald-50/50',
+      percentage: getPercentage(cards.approvedAppeals),
+      icon: <CheckCircle2 className="size-5" strokeWidth={2.5} />,
+      borderClassName: 'border-l-[#10B981]',
+      valueClassName: 'text-[#10B981]',
+      iconClassName: 'border-emerald-100 bg-emerald-50 text-[#10B981]',
       activeBorder: 'border-emerald-600 ring-2 ring-emerald-500/20',
       onClick: () => handleCardFilterClick('Approved', undefined),
       isActive: statusFilter === 'Approved',
@@ -211,9 +225,11 @@ export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps
       id: 'rejected',
       label: isMr ? 'नामंजूर अपीले' : isHi ? 'खारिज अपीलें' : 'Dismissed / Rejected',
       count: cards.rejectedAppeals,
-      icon: <XCircle className="h-5 w-5 text-rose-600" />,
-      border: 'border-rose-200',
-      bg: 'bg-rose-50/50',
+      percentage: getPercentage(cards.rejectedAppeals),
+      icon: <XCircle className="size-5" strokeWidth={2.5} />,
+      borderClassName: 'border-l-[#EF4444]',
+      valueClassName: 'text-[#EF4444]',
+      iconClassName: 'border-rose-100 bg-rose-50 text-[#EF4444]',
       activeBorder: 'border-rose-600 ring-2 ring-rose-500/20',
       onClick: () => handleCardFilterClick('Rejected', undefined),
       isActive: statusFilter === 'Rejected',
@@ -222,9 +238,11 @@ export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps
       id: 'returned',
       label: isMr ? 'पुनर्तपासणीस परत' : isHi ? 'पुनर्विचार हेतु वापस' : 'Returned for Re-check',
       count: cards.returnedAppeals,
-      icon: <RotateCcw className="h-5 w-5 text-indigo-600" />,
-      border: 'border-indigo-200',
-      bg: 'bg-indigo-50/50',
+      percentage: getPercentage(cards.returnedAppeals),
+      icon: <RotateCcw className="size-5" strokeWidth={2.5} />,
+      borderClassName: 'border-l-violet-500',
+      valueClassName: 'text-violet-600',
+      iconClassName: 'border-violet-100 bg-violet-50 text-violet-600',
       activeBorder: 'border-indigo-600 ring-2 ring-indigo-500/20',
       onClick: () => handleCardFilterClick('Returned', undefined),
       isActive: statusFilter === 'Returned',
@@ -233,9 +251,11 @@ export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps
       id: 'first',
       label: isMr ? '१ ली अपीले' : isHi ? '१ ली अपीलें' : '1st Appeals',
       count: cards.firstAppeals,
-      icon: <Layers className="h-5 w-5 text-cyan-600" />,
-      border: 'border-cyan-200',
-      bg: 'bg-cyan-50/50',
+      percentage: getPercentage(cards.firstAppeals),
+      icon: <Layers className="size-5" strokeWidth={2.5} />,
+      borderClassName: 'border-l-cyan-500',
+      valueClassName: 'text-cyan-600',
+      iconClassName: 'border-cyan-100 bg-cyan-50 text-cyan-600',
       activeBorder: 'border-cyan-600 ring-2 ring-cyan-500/20',
       onClick: () => handleCardFilterClick('All', 1),
       isActive: levelFilter === 1,
@@ -244,9 +264,11 @@ export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps
       id: 'second',
       label: isMr ? '२ री अपीले' : isHi ? '२ री अपीलें' : '2nd Appeals',
       count: cards.secondAppeals,
-      icon: <Gavel className="h-5 w-5 text-purple-600" />,
-      border: 'border-purple-200',
-      bg: 'bg-purple-50/50',
+      percentage: getPercentage(cards.secondAppeals),
+      icon: <Gavel className="size-5" strokeWidth={2.5} />,
+      borderClassName: 'border-l-purple-500',
+      valueClassName: 'text-purple-600',
+      iconClassName: 'border-purple-100 bg-purple-50 text-purple-600',
       activeBorder: 'border-purple-600 ring-2 ring-purple-500/20',
       onClick: () => handleCardFilterClick('All', 2),
       isActive: levelFilter === 2,
@@ -255,321 +277,277 @@ export default function RtsAppealsDashboard({ locale }: RtsAppealsDashboardProps
       id: 'delayed',
       label: isMr ? 'विलंब माफी अर्ज' : isHi ? 'विलंब माफी आवेदन' : 'Delayed / Condonation',
       count: cards.delayedAppeals,
-      icon: <AlertTriangle className="h-5 w-5 text-orange-600" />,
-      border: 'border-orange-200',
-      bg: 'bg-orange-50/50',
+      percentage: getPercentage(cards.delayedAppeals),
+      icon: <AlertTriangle className="size-5" strokeWidth={2.5} />,
+      borderClassName: 'border-l-orange-500',
+      valueClassName: 'text-orange-600',
+      iconClassName: 'border-orange-100 bg-orange-50 text-orange-600',
       activeBorder: 'border-orange-600 ring-2 ring-orange-500/20',
       onClick: () => handleCardFilterClick('Delayed', undefined),
       isActive: statusFilter === 'Delayed',
     },
   ];
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const totalPages = grid.totalPages ?? Math.max(1, Math.ceil(totalCount / pageSize));
+  const statusOptions = [
+    { value: 'All', label: t.allStatuses },
+    { value: 'Pending', label: t.pending },
+    { value: 'Approved', label: t.approved },
+    { value: 'Rejected', label: t.rejected },
+    { value: 'Returned', label: t.returned },
+  ];
+  const tierOptions = [
+    { value: '', label: t.allLevels },
+    { value: '1', label: t.firstLevel },
+    { value: '2', label: t.secondLevel },
+  ];
+
+  const renderAppealStatus = useCallback((status?: string) => {
+    switch (status?.toLowerCase()) {
+      case 'approved':
+      case 'allowed':
+        return <Badge variant="success" size="sm" icon={CheckCircle2} className="border border-emerald-200">{t.approved}</Badge>;
+      case 'rejected':
+      case 'dismissed':
+        return <Badge variant="destructive" size="sm" icon={XCircle} className="border border-rose-200">{t.rejected}</Badge>;
+      case 'returned':
+        return <Badge variant="info" size="sm" icon={RotateCcw} className="border border-blue-200 bg-blue-50 text-blue-800">{t.returned}</Badge>;
+      default:
+        return <Badge variant="warning" size="sm" icon={Clock} className="border border-amber-200">{t.pending}</Badge>;
+    }
+  }, [t]);
+
+  const columns = useMemo<Column<AppealGridRow>[]>(() => [
+    {
+      key: 'appealNo',
+      label: t.colAppealNo,
+      width: '145px',
+      render: (_value, item) => (
+        <span className="font-mono text-xs font-bold text-[#0f3b78]">{item.appealNo || '-'}</span>
+      ),
+    },
+    {
+      key: 'applicationNo',
+      label: t.colAppNo,
+      width: '145px',
+      render: (_value, item) => <span className="font-mono text-xs text-slate-700">{item.applicationNo || '-'}</span>,
+    },
+    {
+      key: 'applicantName',
+      label: t.colApplicant,
+      width: '180px',
+      render: (_value, item) => (
+        <div className="min-w-0">
+          <span className="block font-semibold text-slate-800">{item.applicantName || '-'}</span>
+          {(item.mobileNumber || (item as { applicantMobile?: string }).applicantMobile || (item as { applicantMobileNo?: string }).applicantMobileNo) && (
+            <span className="block text-[10px] text-slate-400">
+              {item.mobileNumber || (item as { applicantMobile?: string }).applicantMobile || (item as { applicantMobileNo?: string }).applicantMobileNo}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'serviceName',
+      label: t.colService,
+      width: '210px',
+      render: (_value, item) => (
+        <div className="min-w-0 max-w-[200px]">
+          <span className="block truncate font-medium text-slate-800" title={item.serviceName}>{item.serviceName || '-'}</span>
+          {item.departmentName && <span className="block truncate text-[10px] text-slate-400">{item.departmentName}</span>}
+        </div>
+      ),
+    },
+    {
+      key: 'appealLevel',
+      label: t.colLevel,
+      width: '115px',
+      align: 'center',
+      render: (_value, item) => (
+        <Badge
+          variant={item.appealLevel === 2 ? 'info' : 'default'}
+          size="sm"
+          className={item.appealLevel === 2 ? 'border border-purple-200 bg-purple-50 text-purple-800' : 'border border-cyan-200 bg-cyan-50 text-cyan-800'}
+        >
+          {(item as { appealLevelLabel?: string }).appealLevelLabel || item.appealLevelDisplay || (item.appealLevel === 2 ? '2nd' : '1st')}
+        </Badge>
+      ),
+    },
+    {
+      key: 'appealTypeName',
+      label: t.colGround,
+      width: '170px',
+      render: (_value, item) => (
+        <div className="flex flex-wrap items-center gap-1">
+          <span>{item.appealTypeName || '-'}</span>
+          {(item.isDelayed || (item as { filingCategory?: string }).filingCategory === 'Delayed') && (
+            <Badge variant="warning" size="sm" className="border border-orange-200 bg-orange-50 text-orange-800">
+              {isMr ? 'विलंबित' : 'Delayed'}
+            </Badge>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'filingDate',
+      label: t.colDate,
+      width: '120px',
+      render: (_value, item) => <span className="text-xs text-slate-600">{item.filingDate ? new Date(item.filingDate).toLocaleDateString(locale === 'mr' ? 'mr-IN' : locale === 'hi' ? 'hi-IN' : 'en-IN') : '-'}</span>,
+    },
+    {
+      key: 'appealStatus',
+      label: t.colStatus,
+      width: '130px',
+      align: 'center',
+      render: (_value, item) => renderAppealStatus(item.appealStatus),
+    },
+  ], [isMr, locale, renderAppealStatus, t]);
 
   return (
-    <div className="w-full space-y-5 p-4 sm:p-6 bg-slate-50 min-h-screen">
+    <div className="w-full space-y-4">
       {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      <Card padding="sm" className="rounded-2xl border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-700 to-indigo-800 text-white shadow-md shadow-blue-900/20">
-              <Scale className="h-6 w-6 text-amber-300" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
+              <Scale className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="rounded-md bg-blue-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-800">
-                  MRTSA 2015
-                </span>
-                <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">{t.title}</h1>
-              </div>
-              <p className="mt-0.5 text-xs font-semibold text-slate-500">{t.subtitle}</p>
+              <h1 className="text-xl font-bold tracking-tight text-slate-800">{t.title}</h1>
+              <p className="mt-0.5 text-[13px] text-slate-500">{t.subtitle}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleRefresh}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 transition"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>{t.refresh}</span>
-            </button>
-          </div>
         </div>
-      </div>
+      </Card>
 
       {/* ── KPI Metric Cards Grid ───────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
         {metricCards.map((card) => (
-          <button
+          <Card
             key={card.id}
-            type="button"
-            onClick={card.onClick}
-            className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${
-              card.border
-            } ${card.bg} ${card.isActive ? card.activeBorder : ''}`}
+            padding="none"
+            className={`relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md border-l-[4px] ${card.borderClassName} ${card.isActive ? card.activeBorder : ''}`}
           >
-            <div className="flex items-center justify-between w-full">
-              <span className="p-1.5 rounded-xl bg-white shadow-2xs">{card.icon}</span>
-              {card.isActive && (
-                <span className="h-2 w-2 rounded-full bg-blue-600 animate-pulse" />
-              )}
-            </div>
-            <div className="mt-3">
-              <span className="text-xl font-black text-slate-900 block leading-tight">
-                {isLoadingCards ? '-' : card.count}
-              </span>
-              <span className="mt-0.5 text-[10px] font-black uppercase tracking-wider text-slate-500 line-clamp-1">
-                {card.label}
-              </span>
-            </div>
-          </button>
+            <button
+              type="button"
+              onClick={card.onClick}
+              className="flex w-full items-center justify-between px-3.5 py-4 text-left"
+            >
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-500" title={card.label}>{card.label}</span>
+                <div className="mt-2.5 flex items-baseline gap-1">
+                  <span className={`text-xl font-extrabold leading-none ${card.valueClassName}`}>{card.count}</span>
+                  {card.percentage !== undefined && (
+                    <span className="text-[13px] font-bold text-slate-400">({card.percentage}%)</span>
+                  )}
+                </div>
+              </div>
+              <div className={`flex size-9 shrink-0 items-center justify-center rounded-xl border ${card.iconClassName}`}>{card.icon}</div>
+            </button>
+          </Card>
         ))}
       </div>
 
-      {/* ── Filter & Search Toolbar ─────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-          {/* Search Box */}
-          <div className="relative flex-1 min-w-[240px]">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setPageNumber(1);
-              }}
-              placeholder={t.searchPlaceholder}
-              className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-4 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:border-blue-600 focus:outline-hidden focus:ring-2 focus:ring-blue-600/20 transition"
-            />
+      {/* ── Appeals Data Grid ───────────────────────────────────────────────── */}
+      <Card padding="none" className="overflow-hidden rounded-2xl border-slate-200 bg-white shadow-sm">
+        <div className="flex min-w-0 flex-col gap-4 border-b border-slate-200 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="shrink-0">
+            <h2 className="flex items-center gap-2 text-md font-bold text-[#183B6B]">
+              <Scale className="h-4.5 w-4.5 text-[#183B6B]" />
+              {isMr ? 'अपील सूची' : isHi ? 'अपील सूची' : 'Appeals List'}
+              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-[#183B6B]">
+                {totalCount}
+              </span>
+            </h2>
+            <p className="mt-0.5 text-[11px] font-medium text-slate-500">
+              {isMr ? 'स्थिती, स्तर किंवा अपील तपशीलानुसार सूची तपासा.' : isHi ? 'स्थिति, स्तर या अपील विवरण के अनुसार सूची देखें।' : 'Review appeals by status, tier, or appeal details.'}
+            </p>
           </div>
 
-          {/* Dropdown Filters */}
-          <div className="flex items-center gap-2">
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPageNumber(1);
-              }}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:border-blue-600 focus:outline-hidden"
-            >
-              <option value="All">{t.allStatuses}</option>
-              <option value="Pending">{t.pending}</option>
-              <option value="Approved">{t.approved}</option>
-              <option value="Rejected">{t.rejected}</option>
-              <option value="Returned">{t.returned}</option>
-            </select>
-
-            <select
-              value={levelFilter === undefined ? '' : levelFilter}
-              onChange={(e) => {
-                setLevelFilter(e.target.value ? Number(e.target.value) : undefined);
-                setPageNumber(1);
-              }}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:border-blue-600 focus:outline-hidden"
-            >
-              <option value="">{t.allLevels}</option>
-              <option value="1">{t.firstLevel}</option>
-              <option value="2">{t.secondLevel}</option>
-            </select>
-
+          <div className="flex min-w-0 flex-1 flex-wrap items-end justify-start gap-2 lg:justify-end">
+            <div className="w-full sm:w-44 lg:w-52">
+              <SearchInput
+                value={searchTerm}
+                onChange={(value) => {
+                  setSearchTerm(value);
+                }}
+                placeholder={t.searchPlaceholder}
+                className="mb-0 w-full"
+                inputClassName="h-9 text-xs font-medium"
+                ariaLabel={t.searchPlaceholder}
+              />
+            </div>
+            <div className="w-full sm:w-36 lg:w-40">
+              <Select
+                selectSize="sm"
+                options={statusOptions}
+                value={statusFilter}
+                ariaLabel={t.allStatuses}
+                onChange={(_, value) => updateUrl({ status: value, pageNumber: '1' })}
+              />
+            </div>
+            <div className="w-full sm:w-36 lg:w-40">
+              <Select
+                selectSize="sm"
+                options={tierOptions}
+                value={levelFilter === undefined ? '' : String(levelFilter)}
+                ariaLabel={t.allLevels}
+                onChange={(_, value) => updateUrl({ tier: value, pageNumber: '1' })}
+              />
+            </div>
             {(searchTerm || statusFilter !== 'All' || levelFilter !== undefined) && (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => {
                   setSearchTerm('');
-                  setStatusFilter('All');
-                  setLevelFilter(undefined);
-                  setPageNumber(1);
+                  updateUrl({ search: '', status: 'All', tier: '', pageNumber: '1' });
                 }}
-                className="rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 transition"
               >
-                {isMr ? 'पुसा' : 'Reset'}
-              </button>
+                {isMr ? 'पुसा' : isHi ? 'रीसेट' : 'Clear filters'}
+              </Button>
             )}
           </div>
         </div>
-      </div>
-
-      {/* ── Appeals Data Grid ───────────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/80 font-black text-slate-600 uppercase tracking-wider text-[10px]">
-                <th className="py-3.5 px-4">{t.colAppealNo}</th>
-                <th className="py-3.5 px-4">{t.colAppNo}</th>
-                <th className="py-3.5 px-4">{t.colApplicant}</th>
-                <th className="py-3.5 px-4">{t.colService}</th>
-                <th className="py-3.5 px-4">{t.colLevel}</th>
-                <th className="py-3.5 px-4">{t.colGround}</th>
-                <th className="py-3.5 px-4">{t.colDate}</th>
-                <th className="py-3.5 px-4">{t.colStatus}</th>
-                <th className="py-3.5 px-4 text-right">{t.colActions}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoadingGrid ? (
-                <tr>
-                  <td colSpan={9} className="py-16 text-center text-slate-400 font-semibold">
-                    <RefreshCw className="h-6 w-6 animate-spin mx-auto text-blue-600 mb-2" />
-                    <span>{isMr ? 'डेटा लोड होत आहे...' : 'Loading appeals...'}</span>
-                  </td>
-                </tr>
-              ) : gridItems.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="py-16 text-center text-slate-400 font-semibold">
-                    <Scale className="h-10 w-10 mx-auto text-slate-300 mb-2" />
-                    <p className="text-sm font-bold text-slate-700">{t.noRecords}</p>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      {isMr ? 'सध्याच्या निकषांनुसार कोणतेही अपील उपलब्ध नाही.' : 'No appeals match your search criteria.'}
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                gridItems.map((item, idx) => (
-                  <tr
-                    key={item.id || idx}
-                    className="hover:bg-blue-50/40 transition duration-150 font-semibold text-slate-700"
-                  >
-                    <td className="py-3.5 px-4">
-                      <span className="font-mono font-bold text-blue-900 bg-blue-50 px-2 py-1 rounded-md border border-blue-200">
-                        {item.appealNo}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span className="font-mono text-slate-800">{item.applicationNo}</span>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span className="font-bold text-slate-900 block">{item.applicantName || '-'}</span>
-                      {(item.mobileNumber || (item as any).applicantMobile || (item as any).applicantMobileNo) && (
-                        <span className="text-[10px] text-slate-400 block font-mono">
-                          {item.mobileNumber || (item as any).applicantMobile || (item as any).applicantMobileNo}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 max-w-[200px] truncate" title={item.serviceName}>
-                      <span className="font-medium text-slate-800 block truncate">{item.serviceName}</span>
-                      {item.departmentName && (
-                        <span className="text-[10px] text-slate-400 font-normal truncate block">{item.departmentName}</span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-black uppercase ${
-                          item.appealLevel === 2
-                            ? 'bg-purple-100 text-purple-800 border border-purple-200'
-                            : 'bg-cyan-100 text-cyan-800 border border-cyan-200'
-                        }`}
-                      >
-                        {(item as any).appealLevelLabel || item.appealLevelDisplay || (item.appealLevel === 2 ? '2nd Appeal' : '1st Appeal')}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-medium text-slate-700">{item.appealTypeName}</span>
-                        {(item.isDelayed || (item as any).filingCategory === 'Delayed') && (
-                          <span
-                            className="rounded-full bg-orange-100 text-orange-800 px-1.5 py-0.2 text-[9px] font-black"
-                            title={isMr ? 'विलंब माफी अर्ज दाखल' : 'Condonation of delay filed'}
-                          >
-                            {isMr ? 'विलंबित' : 'Delayed'}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 font-mono text-slate-500 text-[11px]">
-                      {item.filingDate ? new Date(item.filingDate).toLocaleDateString() : '-'}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      {(() => {
-                        switch (item.appealStatus?.toLowerCase()) {
-                          case 'approved':
-                          case 'allowed':
-                            return (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-black text-emerald-800">
-                                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                                {isMr ? 'मंजूर' : 'Allowed'}
-                              </span>
-                            );
-                          case 'rejected':
-                          case 'dismissed':
-                            return (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[10px] font-black text-rose-800">
-                                <XCircle className="h-3 w-3 text-rose-600" />
-                                {isMr ? 'नामंजूर' : 'Dismissed'}
-                              </span>
-                            );
-                          case 'returned':
-                            return (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-black text-blue-800">
-                                <RotateCcw className="h-3 w-3 text-blue-600" />
-                                {isMr ? 'परत' : 'Returned'}
-                              </span>
-                            );
-                          default:
-                            return (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-black text-amber-800">
-                                <Clock className="h-3 w-3 text-amber-600" />
-                                {isMr ? 'प्रलंबित' : 'Pending'}
-                              </span>
-                            );
-                        }
-                      })()}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenAppealDetails(item.id)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-blue-700 hover:bg-blue-800 text-white px-3 py-1.5 text-xs font-black shadow-xs transition cursor-pointer"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        <span>{t.reviewBtn}</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* ── Pagination ────────────────────────────────────────────────────── */}
-        {totalCount > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between border-t border-slate-200 bg-slate-50/60 px-4 py-3 text-xs font-semibold text-slate-600 gap-3">
-            <div>
-              {t.showing} <span className="font-black text-slate-900">{(pageNumber - 1) * pageSize + 1}</span> -{' '}
-              <span className="font-black text-slate-900">{Math.min(pageNumber * pageSize, totalCount)}</span>{' '}
-              {t.of} <span className="font-black text-slate-900">{totalCount}</span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={pageNumber <= 1}
-                onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
-                className="rounded-lg border border-slate-300 bg-white p-1.5 hover:bg-slate-50 transition disabled:opacity-40"
+        <MasterTable<AppealGridRow>
+          columns={columns}
+          data={gridItems as AppealGridRow[]}
+          loading={false}
+          loadingText={isMr ? 'डेटा लोड होत आहे...' : isHi ? 'अपील लोड हो रही हैं...' : 'Loading appeals...'}
+          emptyText={t.noRecords}
+          getRowKey={(row) => row.id}
+          renderActions={(row) => (
+            <div className="flex justify-center">
+              <ViewButton
+                size="xs"
+                className="rounded-full px-3 text-xs font-semibold"
+                onClick={() => handleOpenAppealDetails(row.id)}
+                aria-label={`${t.reviewBtn}: ${row.appealNo}`}
+                title={t.reviewBtn}
               >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <span className="text-xs font-black px-2">
-                {pageNumber} / {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={pageNumber >= totalPages}
-                onClick={() => setPageNumber((p) => Math.min(totalPages, p + 1))}
-                className="rounded-lg border border-slate-300 bg-white p-1.5 hover:bg-slate-50 transition disabled:opacity-40"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
+                {t.reviewBtn}
+              </ViewButton>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+          actionLabel={t.colActions}
+          actionHeaderAlign="center"
+          actionCellAlign="center"
+          pageNumber={pageNumber}
+          pageSize={pageSize}
+          totalCount={totalCount}
+          totalPages={totalPages}
+          onPageChange={(nextPageNumber) => updateUrl({ pageNumber: String(nextPageNumber) })}
+          paginationConfig={{ enabled: true, showPageSizeSelector: false }}
+          maxBodyHeightClassName="min-h-[220px] max-h-auto"
+          containerClassName="gap-0 [&>div]:!border-0 [&>div]:!shadow-none [&>div]:!rounded-none"
+          theadClassName="!bg-[#143D7D] [&_tr]:!bg-[#143D7D] [&_th]:!bg-[#143D7D] [&_th]:!text-white [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-xs [&_th]:border-none"
+          tableClassName="[&_tbody_tr]:hover:bg-blue-50 [&_tbody_tr]:h-[64px] [&_tbody_td]:py-3 [&_tbody_td]:text-sm [&_tbody_td]:align-middle [&_tbody_td[colspan]]:h-[160px] [&_tbody_td[colspan]]:align-middle [&_thead_tr]:border-none [&_tbody_tr]:border-b [&_tbody_tr]:border-slate-100"
+          footerLeftContent={<span className="text-[12px] text-slate-400">{t.showing} {gridItems.length} {t.of} {totalCount}</span>}
+          footerClassName="!border-slate-100 !bg-white !shadow-none"
+        />
+      </Card>
 
       {/* ── Adjudication Drawer ─────────────────────────────────────────────── */}
       <RtsAppealProcessDrawer

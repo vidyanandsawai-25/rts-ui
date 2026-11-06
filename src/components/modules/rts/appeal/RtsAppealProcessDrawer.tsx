@@ -29,6 +29,7 @@ import type {
   ProcessRTSAppealActionDto,
 } from '@/types/rts/appeal.types';
 import { processAppealOfficerAction } from '@/app/[locale]/rts/appeals/actions';
+import { Badge, Button, Drawer, Tabs } from '@/components/common';
 
 interface RtsAppealProcessDrawerProps {
   isOpen: boolean;
@@ -135,8 +136,9 @@ export default function RtsAppealProcessDrawer({
       } else {
         toast.error(result.error || (isMr ? 'निर्णय नोंदवताना त्रुटी आली' : 'Failed to process appeal action'));
       }
-    } catch (err: any) {
-      toast.error(err?.message || (isMr ? 'सर्व्हर त्रुटी आली' : 'Server error occurred'));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : undefined;
+      toast.error(message || (isMr ? 'सर्व्हर त्रुटी आली' : 'Server error occurred'));
     } finally {
       setIsSubmitting(false);
     }
@@ -147,33 +149,29 @@ export default function RtsAppealProcessDrawer({
       case 'approved':
       case 'allowed':
         return (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+          <Badge variant="success" size="sm" icon={CheckCircle2} className="border border-emerald-200">
             {isMr ? 'मंजूर' : isHi ? 'स्वीकृत' : 'Allowed / Relief Granted'}
-          </span>
+          </Badge>
         );
       case 'rejected':
       case 'dismissed':
         return (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-black text-rose-800">
-            <XCircle className="h-3.5 w-3.5 text-rose-600" />
+          <Badge variant="destructive" size="sm" icon={XCircle} className="border border-rose-200">
             {isMr ? 'नामंजूर / खारिज' : isHi ? 'खारिज' : 'Dismissed / Rejected'}
-          </span>
+          </Badge>
         );
       case 'returned':
       case 'remanded':
         return (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-black text-blue-800">
-            <RotateCcw className="h-3.5 w-3.5 text-blue-600" />
+          <Badge variant="info" size="sm" icon={RotateCcw} className="border border-blue-200 bg-blue-50 text-blue-800">
             {isMr ? 'पुनर्विचारार्थ परत' : isHi ? 'वापस भेजा गया' : 'Returned / Remanded'}
-          </span>
+          </Badge>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-black text-amber-800">
-            <Clock className="h-3.5 w-3.5 text-amber-600" />
+          <Badge variant="warning" size="sm" icon={Clock} className="border border-amber-200">
             {isMr ? 'सुनावणी प्रलंबित' : isHi ? 'सुनवाई लंबित' : 'Pending Adjudication'}
-          </span>
+          </Badge>
         );
     }
   };
@@ -198,11 +196,18 @@ export default function RtsAppealProcessDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs transition-opacity duration-300">
-      <div className="fixed inset-y-0 right-0 flex max-w-full pl-10">
-        <div className="w-screen max-w-4xl border-l border-slate-200 bg-white shadow-2xl flex flex-col">
+    <Drawer
+      open={isOpen}
+      onClose={onClose}
+      width="xl"
+      hideHeader
+      zIndex={150}
+      className="!w-[97vw] md:!w-[1000px] lg:!w-[1100px]"
+      bodyClassName="overflow-hidden"
+    >
+      <div className="flex h-full min-h-0 flex-col bg-slate-50/70">
           {/* Header */}
-          <div className="relative border-b border-slate-200 bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 px-6 py-5 text-white">
+          <header className="relative shrink-0 border-b-2 border-blue-200 bg-[#143d7d] px-5 py-4 text-white shadow-sm">
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400">
@@ -258,62 +263,34 @@ export default function RtsAppealProcessDrawer({
                 </div>
               </div>
             )}
-          </div>
+          </header>
 
           {/* Navigation Tabs */}
-          <div className="flex border-b border-slate-200 bg-slate-50 px-6 gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab('grounds')}
-              className={`flex items-center gap-2 py-3 px-3 text-xs font-black border-b-2 transition ${
-                activeTab === 'grounds'
-                  ? 'border-blue-700 text-blue-900 bg-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <FileText className="h-4 w-4" />
-              {t.tabGrounds}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('application')}
-              className={`flex items-center gap-2 py-3 px-3 text-xs font-black border-b-2 transition ${
-                activeTab === 'application'
-                  ? 'border-blue-700 text-blue-900 bg-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <Layers className="h-4 w-4" />
-              {t.tabApp}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('timeline')}
-              className={`flex items-center gap-2 py-3 px-3 text-xs font-black border-b-2 transition ${
-                activeTab === 'timeline'
-                  ? 'border-blue-700 text-blue-900 bg-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <Clock className="h-4 w-4" />
-              {t.tabTimeline}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('action')}
-              className={`flex items-center gap-2 py-3 px-3 text-xs font-black border-b-2 transition ${
-                activeTab === 'action'
-                  ? 'border-blue-700 text-blue-900 bg-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <Gavel className="h-4 w-4" />
-              {t.tabAction}
-            </button>
-          </div>
+          <Tabs
+            value={activeTab}
+            onChange={(value) => setActiveTab(value as TabKey)}
+            variant="line"
+            size="sm"
+            className="shrink-0 bg-white"
+          >
+            <Tabs.TabList className="gap-1 border-b border-slate-200 px-4 sm:px-6" scrollable>
+              <Tabs.Tab value="grounds" icon={FileText} className="font-bold">
+                {t.tabGrounds}
+              </Tabs.Tab>
+              <Tabs.Tab value="application" icon={Layers} className="font-bold">
+                {t.tabApp}
+              </Tabs.Tab>
+              <Tabs.Tab value="timeline" icon={Clock} className="font-bold">
+                {t.tabTimeline}
+              </Tabs.Tab>
+              <Tabs.Tab value="action" icon={Gavel} className="font-bold">
+                {t.tabAction}
+              </Tabs.Tab>
+            </Tabs.TabList>
+          </Tabs>
 
           {/* Drawer Body */}
-          <div className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
             {isLoading ? (
               <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-3">
                 <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
@@ -854,10 +831,11 @@ export default function RtsAppealProcessDrawer({
 
                         <div className="flex items-center justify-between pt-2">
                           <p className="text-[10px] text-slate-500 font-semibold max-w-sm">{t.confirmText}</p>
-                          <button
+                          <Button
                             type="submit"
                             disabled={isSubmitting}
-                            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-800 px-6 py-2.5 text-xs font-black text-white shadow-md hover:from-blue-800 hover:to-indigo-800 transition disabled:opacity-50 cursor-pointer"
+                            size="sm"
+                            className="h-10 rounded-xl bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-800 px-5 text-xs font-black text-white shadow-md hover:from-blue-800 hover:to-indigo-800"
                           >
                             {isSubmitting ? (
                               <>
@@ -870,7 +848,7 @@ export default function RtsAppealProcessDrawer({
                                 <span>{t.submitBtn}</span>
                               </>
                             )}
-                          </button>
+                          </Button>
                         </div>
                       </form>
                     )}
@@ -879,8 +857,7 @@ export default function RtsAppealProcessDrawer({
               </div>
             )}
           </div>
-        </div>
       </div>
-    </div>
+    </Drawer>
   );
 }
