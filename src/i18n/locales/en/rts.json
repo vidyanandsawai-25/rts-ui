@@ -2075,6 +2075,16 @@
     "role_screen_permission_rules": "Full access includes View, Edit, and Delete. No access clears every grant but keeps an active policy record for audit purposes."
   },
   "paymentSettlement": {
+    "onlineActions": {
+      "approve": "Approve",
+      "approveTitle": "Approve online payment?",
+      "approveDescription": "Approval is not available yet. Confirming will not change the payment.",
+      "cancel": "Cancel Gateway Order",
+      "cancelTitle": "Mark gateway order as failed?",
+      "cancelDescription": "This marks order {orderId} as failed in the local system. It does not cancel the order or stop a payment at Razorpay. Check the gateway before continuing.",
+      "cancelSuccess": "Gateway order marked as failed locally.",
+      "cancelError": "Unable to update the gateway order."
+    },
     "title": "Payment Settlement & Clearance",
     "subtitle": "Cheque, Demand Draft, Online Gateway clearance and Receipt Cancellation Management",
     "badge": "Finance & Settlement Counter",

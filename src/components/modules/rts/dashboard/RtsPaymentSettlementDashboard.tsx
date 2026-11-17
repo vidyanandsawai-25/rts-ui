@@ -24,6 +24,8 @@ import {
   ArrowUp,
   ArrowDown,
   Layers,
+  User,
+  Phone,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -53,6 +55,7 @@ import {
   getCancellationLogsAction,
   getPaymentReceiptAction,
   getPaymentReceiptByNoAction,
+  recordPaymentFailureAction,
 } from '@/app/[locale]/service/payment/actions';
 import { getUlbDataFromCookies } from '@/lib/utils/cookie';
 import type {
@@ -186,6 +189,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   const [approvePaymentModeId, setApprovePaymentModeId] = useState<number | undefined>(undefined);
   const [approveBankId, setApproveBankId] = useState<number | undefined>(undefined);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
+  const [cancellingGatewayOrderId, setCancellingGatewayOrderId] = useState<string | null>(null);
 
   // 2. Disapprove / Bounce Modal
   const [isDisapproveOpen, setIsDisapproveOpen] = useState(false);
@@ -918,6 +922,71 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     );
   };
 
+  const renderOnlineActions = (item: SettlementTableRow) => {
+    const gatewayOrderId = item.instrumentNo?.trim();
+    const canCancel = item.paymentStatus?.trim().toUpperCase() === 'INITIATED' && Boolean(gatewayOrderId);
+    const isCancelling = cancellingGatewayOrderId === gatewayOrderId;
+
+    return (
+      <>
+        <Button
+          variant="success"
+          size="xs"
+          icon={Check}
+          onClick={() => confirm({
+            variant: 'info',
+            size: 'sm',
+            title: t('paymentSettlement.onlineActions.approveTitle'),
+            description: t('paymentSettlement.onlineActions.approveDescription'),
+            confirmText: t('paymentSettlement.confirm.continue'),
+            meta: { name: item.applicationNo },
+            onConfirm: () => {},
+          })}
+        >
+          {t('paymentSettlement.onlineActions.approve')}
+        </Button>
+        <Button
+          variant="danger"
+          size="xs"
+          icon={Ban}
+          disabled={!canCancel || isCancelling}
+          isLoading={isCancelling}
+          onClick={() => confirm({
+            variant: 'warning',
+            size: 'sm',
+            title: t('paymentSettlement.onlineActions.cancelTitle'),
+            description: t('paymentSettlement.onlineActions.cancelDescription', { orderId: gatewayOrderId || '' }),
+            confirmText: t('paymentSettlement.onlineActions.cancel'),
+            meta: { name: item.applicationNo },
+            onConfirm: async () => {
+              if (!gatewayOrderId || !canCancel) return;
+              setCancellingGatewayOrderId(gatewayOrderId);
+              try {
+                const result = await recordPaymentFailureAction({
+                  applicationId: item.applicationId,
+                  gatewayOrderId,
+                  failureReason: 'Gateway order marked as failed by an officer from Online Reconciliation.',
+                });
+                if (!result.success) {
+                  toast.error(result.error || t('paymentSettlement.onlineActions.cancelError'));
+                  return;
+                }
+                toast.success(t('paymentSettlement.onlineActions.cancelSuccess'));
+                refreshServerData();
+              } catch {
+                toast.error(t('paymentSettlement.onlineActions.cancelError'));
+              } finally {
+                setCancellingGatewayOrderId(null);
+              }
+            },
+          })}
+        >
+          {t('paymentSettlement.onlineActions.cancel')}
+        </Button>
+      </>
+    );
+  };
+
   const allSettlementColumns: Column<SettlementTableRow>[] = [
     {
       key: 'transactionId',
@@ -1133,6 +1202,24 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   const statusColumn = allSettlementColumns.find((column) => column.key === 'paymentStatus')!;
   const receiptColumn = allSettlementColumns.find((column) => column.key === 'receiptNo')!;
 
+  const onlineApplicantColumn: Column<SettlementTableRow> = {
+    ...allSettlementColumns.find((column) => column.key === 'citizenName')!,
+    render: (_, item) => (
+      <div className="space-y-0.5">
+        <div className="flex items-start gap-1 font-semibold text-slate-800">
+          <User aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
+          <span>{item.citizenName || '-'}</span>
+        </div>
+        {item.citizenMobile && (
+          <div className="flex items-center gap-1 font-mono text-[11px] text-slate-400">
+            <Phone aria-hidden="true" className="h-3 w-3 shrink-0" />
+            <span>{item.citizenMobile}</span>
+          </div>
+        )}
+      </div>
+    ),
+  };
+
   const gatewayOrderColumn: Column<SettlementTableRow> = {
     key: 'instrumentNo',
     label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.gatewayOrderNo')),
@@ -1140,9 +1227,13 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     cellClassName: '!px-4 !py-3.5',
     render: (_, item) => {
       const gatewayOrderNo = item.instrumentNo || item.gatewayPaymentId || item.transactionNo;
+      const createdDate = item.createdDate ? new Date(item.createdDate) : null;
       return gatewayOrderNo ? (
         <div>
           <span className="font-mono text-[11px] font-bold text-slate-800">#{gatewayOrderNo}</span>
+          {createdDate && !Number.isNaN(createdDate.getTime()) && (
+            <div className="mt-0.5 text-left text-[10px] text-slate-500">({createdDate.toLocaleDateString(displayLocale)})</div>
+          )}
           {item.bankName && <div className="max-w-[180px] truncate text-[11px] text-slate-600">{item.bankName}</div>}
         </div>
       ) : <span className="text-slate-400">-</span>;
@@ -1189,7 +1280,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   const settlementColumnsMap: Record<SettlementTableTab, Column<SettlementTableRow>[]> = {
     ALL: allSettlementColumns,
     PENDING_CLEARANCE: [...commonSettlementColumns, instrumentColumn, amountColumn, statusColumn, receiptColumn],
-    ONLINE: [...commonSettlementColumns, gatewayOrderColumn, amountColumn, statusColumn],
+    ONLINE: [...commonSettlementColumns.map((column) => column.key === 'citizenName' ? onlineApplicantColumn : column), gatewayOrderColumn, amountColumn, statusColumn],
     SUCCESS: [...commonSettlementColumns, clearanceReferenceColumn, amountColumn, statusColumn, receiptColumn],
     BOUNCED: [...commonSettlementColumns, rejectionReasonColumn, amountColumn, statusColumn, receiptColumn],
     CANCELLED: [...commonSettlementColumns, cancellationReasonColumn, amountColumn, statusColumn, receiptColumn],
@@ -1201,6 +1292,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   const settlementActionRendererMap: Partial<Record<SettlementTableTab, typeof renderSettlementActions>> = {
     ALL: renderSettlementActions,
     PENDING_CLEARANCE: renderSettlementActions,
+    ONLINE: renderOnlineActions,
     SUCCESS: renderSettlementActions,
     CANCELLED: renderSettlementActions,
   };
