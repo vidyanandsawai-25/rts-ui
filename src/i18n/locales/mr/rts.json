@@ -2158,6 +2158,10 @@
       "amount": "रक्कम",
       "mode": "पेमेंट पद्धत",
       "instrument": "धनादेश / डीडी / गेटवे तपशील",
+      "gatewayOrderNo": "गेटवे ऑर्डर क्र.",
+      "clearanceInfo": "वटणावळ संदर्भ",
+      "rejectionInfo": "नकाराचे कारण",
+      "cancellationInfo": "रद्द करण्याचे कारण",
       "clearedDate": "वटणावळ दिनांक",
       "bank": "जमा बँक",
       "status": "स्थिती",
@@ -2167,6 +2171,7 @@
     },
     "status": {
       "pending": "प्रलंबित",
+      "initiated": "आरंभित",
       "cleared": "वटवलेले / जमा",
       "bounced": "बाउन्स / अनादर",
       "cancelled": "पावती रद्द"

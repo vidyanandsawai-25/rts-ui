@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import {
   createPaymentOrder,
   verifyPayment,
+  recordPaymentFailure,
   recordOfflinePayment,
   getPaymentReceipt,
   getPaymentReceiptByNo,
@@ -25,6 +26,7 @@ import {
   type CreatePaymentOrderPayload,
   type PaymentOrderResult,
   type VerifyPaymentPayload,
+  type RecordPaymentFailurePayload,
   type VerifyPaymentResult,
   type RecordOfflinePaymentPayload,
   type PaymentReceiptResult,
@@ -69,6 +71,20 @@ export async function verifyPaymentAction(
     return {
       success: false,
       error: err instanceof Error ? err.message : "Payment verification failed."
+    };
+  }
+}
+
+export async function recordPaymentFailureAction(
+  payload: RecordPaymentFailurePayload
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    await recordPaymentFailure(payload);
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Failed to record payment failure.',
     };
   }
 }

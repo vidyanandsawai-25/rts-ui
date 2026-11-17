@@ -42,7 +42,7 @@ import {
   Tab,
   MasterTable,
 } from '@/components/common';
-import type { Column } from '@/components/common';
+import type { BadgeVariant, Column } from '@/components/common';
 import { useConfirm } from '@/components/common/ConfirmProvider';
 import { PaymentReceiptModal } from '@/components/modules/rts/citizen/PaymentReceiptModal';
 import {
@@ -107,6 +107,7 @@ type SettlementSortKey =
 
 type SortDirection = 'asc' | 'desc';
 type SettlementTableRow = PendingClearanceItem & Record<string, unknown>;
+type SettlementTableTab = 'ALL' | 'PENDING_CLEARANCE' | 'ONLINE' | 'SUCCESS' | 'BOUNCED' | 'CANCELLED';
 
 export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboardProps> = ({
   locale,
@@ -917,7 +918,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     );
   };
 
-  const settlementColumns: Column<SettlementTableRow>[] = [
+  const allSettlementColumns: Column<SettlementTableRow>[] = [
     {
       key: 'transactionId',
       label: t('paymentSettlement.table.srNo'),
@@ -1024,13 +1025,19 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.instrument')),
       headerClassName: '!text-white',
       cellClassName: '!px-4 !py-3.5',
-      render: (_, item) => item.instrumentNo ? (
-        <div>
-          <span className="font-mono text-[11px] font-bold text-slate-800">#{item.instrumentNo}</span>
-          {item.instrumentDate && <span className="ml-1 text-[10px] text-slate-400">({new Date(item.instrumentDate).toLocaleDateString(displayLocale)})</span>}
-          <div className="max-w-[180px] truncate text-[11px] text-slate-600">{item.bankName} {item.branchName ? `(${item.branchName})` : ''}</div>
-        </div>
-      ) : item.bankRefNo ? <span className="font-mono text-[11px] text-slate-600">Ref: {item.bankRefNo}</span> : <span className="text-slate-400">-</span>,
+      render: (_, item) => {
+        const referenceNo = item.instrumentNo || item.bankRefNo;
+
+        return referenceNo ? (
+          <div>
+            <span className="font-mono text-[11px] font-bold text-slate-800">#{referenceNo}</span>
+            {item.instrumentDate ? (
+              <span className="ml-1 text-[10px] text-slate-400">({new Date(item.instrumentDate).toLocaleDateString(displayLocale)})</span>
+            ) : null}
+            <div className="max-w-[180px] truncate text-[11px] text-slate-600">{item.bankName} {item.branchName ? `(${item.branchName})` : ''}</div>
+          </div>
+        ) : <span className="text-slate-400">-</span>;
+      },
     },
     {
       key: 'totalAmount',
@@ -1049,10 +1056,46 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       cellClassName: '!min-w-[140px] !whitespace-nowrap !px-4 !py-3.5',
       render: (_, item) => {
         const status = item.paymentStatus?.toUpperCase();
-        if (item.isReceiptCancelled) return <Badge variant="destructive" size="md" icon={Ban} className="rounded-md !w-max !max-w-none !whitespace-nowrap border-rose-300 font-black text-rose-800">{t('paymentSettlement.status.cancelled')}</Badge>;
-        if (status === 'BOUNCED') return <Badge variant="destructive" size="md" icon={XCircle} className="rounded-md !w-max !max-w-none !whitespace-nowrap border-rose-200 bg-rose-50 text-rose-700">{t('paymentSettlement.status.bounced')}</Badge>;
-        if (status === 'SUCCESS') return <Badge variant="success" size="md" icon={CheckCircle2} className="rounded-md !w-max !max-w-none !whitespace-nowrap border-emerald-200 bg-emerald-50 text-emerald-700">{t('paymentSettlement.status.cleared')}</Badge>;
-        return <Badge variant="warning" size="md" icon={Clock} className="rounded-md !w-max !max-w-none !whitespace-nowrap border-amber-200 bg-amber-50 text-amber-700">{t('paymentSettlement.status.pending')}</Badge>;
+        const effectiveStatus = item.isReceiptCancelled ? 'CANCELLED' : status;
+        const configuredStatus = paymentStatuses.find(
+          (paymentStatus) => paymentStatus.statusCode.trim().toUpperCase() === effectiveStatus
+        );
+        const defaultLabel = effectiveStatus === 'SUCCESS'
+          ? t('paymentSettlement.status.cleared')
+          : effectiveStatus === 'BOUNCED'
+            ? t('paymentSettlement.status.bounced')
+            : effectiveStatus === 'CANCELLED'
+              ? t('paymentSettlement.status.cancelled')
+              : effectiveStatus === 'INITIATED'
+                ? t('paymentSettlement.status.initiated')
+                : t('paymentSettlement.status.pending');
+        const statusLabel = configuredStatus
+          ? (isMr && configuredStatus.statusNameMr ? configuredStatus.statusNameMr : configuredStatus.statusNameEn)
+          : defaultLabel;
+        const serverColor = item.statusBadgeColor || configuredStatus?.badgeColor || '';
+        const statusVisual: { variant: BadgeVariant; icon: typeof Clock; className: string } =
+          serverColor.includes('emerald') || effectiveStatus === 'SUCCESS'
+            ? { variant: 'success', icon: CheckCircle2, className: 'border-emerald-200 bg-emerald-50 text-emerald-700' }
+            : serverColor.includes('rose') || effectiveStatus === 'BOUNCED'
+              ? { variant: 'destructive', icon: XCircle, className: 'border-rose-200 bg-rose-50 text-rose-700' }
+              : serverColor.includes('blue')
+                ? { variant: 'info', icon: Clock, className: 'border-blue-200 bg-blue-50 text-blue-700' }
+                : serverColor.includes('purple') || serverColor.includes('violet')
+                  ? { variant: 'secondary', icon: Clock, className: 'border-violet-200 bg-violet-50 text-violet-700' }
+                  : effectiveStatus === 'CANCELLED'
+                    ? { variant: 'destructive', icon: Ban, className: 'border-rose-300 bg-rose-50 text-rose-800' }
+                    : { variant: 'warning', icon: Clock, className: 'border-amber-200 bg-amber-50 text-amber-700' };
+
+        return (
+          <Badge
+            variant={statusVisual.variant}
+            size="md"
+            icon={statusVisual.icon}
+            className={`rounded-md !w-max !max-w-none !whitespace-nowrap font-black ${statusVisual.className}`}
+          >
+            {statusLabel}
+          </Badge>
+        );
       },
     },
     {
@@ -1079,6 +1122,89 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       ) : <span className="text-slate-400">-</span>,
     },
   ];
+
+  // Each settlement tab has its own table schema. This mirrors the reports
+  // centre's domainColumnsMap pattern and prevents irrelevant empty columns.
+  const commonSettlementColumns = allSettlementColumns.filter(
+    (column) => !['instrumentNo', 'totalAmount', 'paymentStatus', 'receiptNo'].includes(String(column.key))
+  );
+  const instrumentColumn = allSettlementColumns.find((column) => column.key === 'instrumentNo')!;
+  const amountColumn = allSettlementColumns.find((column) => column.key === 'totalAmount')!;
+  const statusColumn = allSettlementColumns.find((column) => column.key === 'paymentStatus')!;
+  const receiptColumn = allSettlementColumns.find((column) => column.key === 'receiptNo')!;
+
+  const gatewayOrderColumn: Column<SettlementTableRow> = {
+    key: 'instrumentNo',
+    label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.gatewayOrderNo')),
+    headerClassName: '!text-white',
+    cellClassName: '!px-4 !py-3.5',
+    render: (_, item) => {
+      const gatewayOrderNo = item.instrumentNo || item.gatewayPaymentId || item.transactionNo;
+      return gatewayOrderNo ? (
+        <div>
+          <span className="font-mono text-[11px] font-bold text-slate-800">#{gatewayOrderNo}</span>
+          {item.bankName && <div className="max-w-[180px] truncate text-[11px] text-slate-600">{item.bankName}</div>}
+        </div>
+      ) : <span className="text-slate-400">-</span>;
+    },
+  };
+
+  const clearanceReferenceColumn: Column<SettlementTableRow> = {
+    key: 'instrumentNo',
+    label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.clearanceInfo')),
+    headerClassName: '!text-white',
+    cellClassName: '!px-4 !py-3.5',
+    render: (_, item) => {
+      const referenceNo = item.bankRefNo || item.instrumentNo;
+      return referenceNo ? (
+        <div>
+          <span className="font-mono text-[11px] font-bold text-slate-800">#{referenceNo}</span>
+          {item.clearanceDate && <span className="ml-1 text-[10px] text-slate-400">({new Date(item.clearanceDate).toLocaleDateString(displayLocale)})</span>}
+          {item.bankName && <div className="max-w-[180px] truncate text-[11px] text-slate-600">{item.bankName}</div>}
+        </div>
+      ) : <span className="text-slate-400">-</span>;
+    },
+  };
+
+  const rejectionReasonColumn: Column<SettlementTableRow> = {
+    key: 'instrumentNo',
+    label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.rejectionInfo')),
+    headerClassName: '!text-white',
+    cellClassName: '!px-4 !py-3.5',
+    render: (_, item) => item.failureReason ? (
+      <div className="max-w-[180px] text-[11px] font-medium text-rose-700">{item.failureReason}</div>
+    ) : <span className="text-slate-400">-</span>,
+  };
+
+  const cancellationReasonColumn: Column<SettlementTableRow> = {
+    key: 'instrumentNo',
+    label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.cancellationInfo')),
+    headerClassName: '!text-white',
+    cellClassName: '!px-4 !py-3.5',
+    render: (_, item) => item.cancellationReason ? (
+      <div className="max-w-[180px] text-[11px] font-medium text-slate-700">{item.cancellationReason}</div>
+    ) : <span className="text-slate-400">-</span>,
+  };
+
+  const settlementColumnsMap: Record<SettlementTableTab, Column<SettlementTableRow>[]> = {
+    ALL: allSettlementColumns,
+    PENDING_CLEARANCE: [...commonSettlementColumns, instrumentColumn, amountColumn, statusColumn, receiptColumn],
+    ONLINE: [...commonSettlementColumns, gatewayOrderColumn, amountColumn, statusColumn],
+    SUCCESS: [...commonSettlementColumns, clearanceReferenceColumn, amountColumn, statusColumn, receiptColumn],
+    BOUNCED: [...commonSettlementColumns, rejectionReasonColumn, amountColumn, statusColumn, receiptColumn],
+    CANCELLED: [...commonSettlementColumns, cancellationReasonColumn, amountColumn, statusColumn, receiptColumn],
+  };
+  const activeSettlementTab: SettlementTableTab = (Object.prototype.hasOwnProperty.call(settlementColumnsMap, activeTab)
+    ? activeTab
+    : 'ALL') as SettlementTableTab;
+  const settlementColumns = settlementColumnsMap[activeSettlementTab];
+  const settlementActionRendererMap: Partial<Record<SettlementTableTab, typeof renderSettlementActions>> = {
+    ALL: renderSettlementActions,
+    PENDING_CLEARANCE: renderSettlementActions,
+    SUCCESS: renderSettlementActions,
+    CANCELLED: renderSettlementActions,
+  };
+  const activeSettlementActions = settlementActionRendererMap[activeSettlementTab];
 
   return (
     <div className="space-y-4">
@@ -1415,7 +1541,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
           data={sortedItems as SettlementTableRow[]}
           loading={isPending}
           getRowKey={(row) => row.transactionId}
-          renderActions={renderSettlementActions}
+          renderActions={activeSettlementActions}
           actionLabel={t('paymentSettlement.table.actions')}
           actionHeaderAlign="center"
           actionCellAlign="center"

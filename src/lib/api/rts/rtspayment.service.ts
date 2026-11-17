@@ -37,6 +37,14 @@ export interface VerifyPaymentPayload {
   paymentMode?: string;
 }
 
+export interface RecordPaymentFailurePayload {
+  applicationId: number;
+  gatewayOrderId: string;
+  gatewayPaymentId?: string;
+  failureReason?: string;
+  gatewayResponseJson?: string;
+}
+
 export interface VerifyPaymentResult {
   success: boolean;
   message: string;
@@ -163,6 +171,16 @@ export async function verifyPayment(payload: VerifyPaymentPayload): Promise<Veri
     throw new Error(res.data?.message || res.error || "Payment verification failed");
   }
   return res.data.items;
+}
+
+export async function recordPaymentFailure(payload: RecordPaymentFailurePayload): Promise<void> {
+  const res = await apiClient.post<ApiResponseWrapper<boolean>>("/RTSPayment/record-failure", payload);
+  if (!res.data?.success) {
+    throw new Error(res.data?.message || res.error || "Failed to record payment failure");
+  }
+  if (res.data.items !== true) {
+    throw new Error("No matching payment order was found to record the failure.");
+  }
 }
 
 export async function recordOfflinePayment(payload: RecordOfflinePaymentPayload): Promise<PaymentReceiptResult> {

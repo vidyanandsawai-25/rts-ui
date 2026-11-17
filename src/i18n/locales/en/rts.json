@@ -2149,6 +2149,10 @@
       "amount": "Amount",
       "mode": "Payment Mode",
       "instrument": "Cheque / DD / Gateway Info",
+      "gatewayOrderNo": "Gateway Order No.",
+      "clearanceInfo": "Clearance Reference",
+      "rejectionInfo": "Rejection Reason",
+      "cancellationInfo": "Cancellation Reason",
       "clearedDate": "Cleared Date",
       "bank": "Bank",
       "status": "Status",
@@ -2158,6 +2162,7 @@
     },
     "status": {
       "pending": "Pending",
+      "initiated": "Initiated",
       "cleared": "Cleared",
       "bounced": "Bounced",
       "cancelled": "Receipt Cancelled"

@@ -2154,6 +2154,10 @@
       "amount": "राशि",
       "mode": "भुगतान माध्यम",
       "instrument": "चेक / डीडी / गेटवे विवरण",
+      "gatewayOrderNo": "गेटवे ऑर्डर नं.",
+      "clearanceInfo": "समाशोधन संदर्भ",
+      "rejectionInfo": "अस्वीकृति कारण",
+      "cancellationInfo": "निरस्तीकरण कारण",
       "clearedDate": "समाशोधन दिनांक",
       "bank": "जमा बैंक",
       "status": "स्थिति",
@@ -2163,6 +2167,7 @@
     },
     "status": {
       "pending": "लंबित",
+      "initiated": "आरंभ किया गया",
       "cleared": "स्वीकृत / जमा",
       "bounced": "बाउंस / अनादर",
       "cancelled": "रसीद निरस्त"

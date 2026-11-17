@@ -12,6 +12,7 @@ import { getUlbDataFromCookies } from '@/lib/utils/cookie';
 import {
   createPaymentOrderAction,
   verifyPaymentAction,
+  recordPaymentFailureAction,
   getPaymentReceiptAction
 } from '@/app/[locale]/service/payment/actions';
 import { PaymentReceiptModal } from './PaymentReceiptModal';
@@ -184,10 +185,32 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
         };
 
         const rzp = new window.Razorpay(options);
-        rzp.on('payment.failed', function (response: any) {
-          setErrorMessage(response.error?.description || 'Transaction was declined or cancelled by the bank.');
-          setIsLoading(false);
-          reportTerminalOutcome('failed');
+        rzp.on('payment.failed', async function (response: any) {
+          const error = response?.error;
+          const failureReason = error?.description || 'Transaction was declined or cancelled by the bank.';
+          setErrorMessage(failureReason);
+          setIsLoading(true);
+          try {
+            const result = await recordPaymentFailureAction({
+              applicationId: order.applicationId,
+              gatewayOrderId: order.gatewayOrderId,
+              gatewayPaymentId: error?.metadata?.payment_id || undefined,
+              failureReason,
+              gatewayResponseJson: JSON.stringify({
+                code: error?.code,
+                description: error?.description,
+                source: error?.source,
+                step: error?.step,
+                reason: error?.reason,
+              }),
+            });
+            if (!result.success) console.error('Could not record payment failure:', result.error);
+          } catch (error) {
+            console.error('Could not record payment failure:', error);
+          } finally {
+            setIsLoading(false);
+            reportTerminalOutcome('failed');
+          }
         });
         rzp.open();
       } else {
