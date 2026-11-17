@@ -55,7 +55,7 @@ type ApplicationAndTrackingDrawerProps = {
   initialReceiptValue?: string;
 };
 
-type StageVisual = "approved" | "rejected" | "current" | "pending";
+type StageVisual = "approved" | "rejected" | "reverted" | "current" | "pending";
 type ApplicationStatusVisual = "approved" | "rejected" | "reverted" | "pending";
 
 const COPY = {
@@ -76,6 +76,7 @@ const COPY = {
   noRemarks: "कोणताही शेरा उपलब्ध नाही. / No remarks recorded.",
   approved: "मंजूर / Approved",
   rejected: "नामंजूर / Rejected",
+  reverted: "परत पाठवले / Reverted",
   inProgress: "प्रगतीपथावर / In Progress",
   pending: "प्रलंबित / Pending",
 } as const;
@@ -105,9 +106,10 @@ function statusVisual(
 ): StageVisual {
   const status = stage.status?.trim().toLowerCase() ?? "";
 
-  // A terminal decision stops visual progression even if the API flags a later stage as current.
-  if (terminalStageIndex >= 0 && index > terminalStageIndex) return "pending";
   if (status.includes("reject")) return "rejected";
+  if (status.includes("return") || status.includes("revert")) return "reverted";
+  // Preserve each recorded terminal decision before inferring later stages as pending.
+  if (terminalStageIndex >= 0 && index > terminalStageIndex) return "pending";
   if (isPaymentStage(stage)) return "current";
   if (status.includes("approved") || status.includes("verified") || status.includes("completed")) {
     return "approved";
@@ -119,6 +121,7 @@ function statusVisual(
 function statusLabel(visual: StageVisual): string {
   if (visual === "approved") return COPY.approved;
   if (visual === "rejected") return COPY.rejected;
+  if (visual === "reverted") return COPY.reverted;
   if (visual === "current") return COPY.inProgress;
   return COPY.pending;
 }
@@ -172,6 +175,14 @@ function stageStyle(visual: StageVisual) {
       marker: "bg-rose-500 text-white",
       badge: "bg-rose-100 text-rose-700",
       connector: "bg-rose-300",
+    };
+  }
+  if (visual === "reverted") {
+    return {
+      card: "border-orange-300 bg-orange-50/40",
+      marker: "bg-orange-500 text-white",
+      badge: "bg-orange-100 text-orange-800",
+      connector: "bg-orange-300",
     };
   }
   if (visual === "current") {
@@ -1005,14 +1016,14 @@ export default function ApplicationAndTrackingDrawer({
                       const isCompletedPayment = hasPaymentStatus && isCompletedPaymentStage(stage);
                       const stageTimestamp = formatStageTimestamp(stage.createdDate ?? stage.completedDate);
                       const officerName = [stage.firstName, stage.lastName].filter(Boolean).join(" ") || stage.userName || stage.assignedToName || "-";
-                      const stageStatusLabel = isCompletedPayment
-                        ? stage.status?.trim() || "Payment Done"
+                      const stageStatusLabel = (visual === "reverted" || visual === "rejected" || visual === "approved" || isCompletedPayment)
+                        ? stage.status?.trim() || statusLabel(visual)
                         : statusLabel(visual);
 
                       return (
                         <div key={stage.approvalFlowStageId} className="relative pl-9">
                           <div className={`absolute left-0 top-0 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${isCompletedPayment ? "bg-emerald-500 text-white" : styles.marker}`}>
-                            {visual === "approved" ? <CheckCircle2 className="h-4 w-4" /> : isCompletedPayment ? <Banknote className="h-4 w-4" /> : visual === "rejected" ? <XCircle className="h-4 w-4" /> : stage.stageOrder}
+                            {visual === "approved" ? <CheckCircle2 className="h-4 w-4" /> : isCompletedPayment ? <Banknote className="h-4 w-4" /> : visual === "rejected" ? <XCircle className="h-4 w-4" /> : visual === "reverted" ? <RotateCcw className="h-4 w-4" /> : stage.stageOrder}
                           </div>
                           {index < stages.length - 1 && <div className={`absolute left-[13px] top-7 h-[calc(100%-12px)] w-0.5 ${styles.connector}`} />}
                           <article className={`rounded-lg border-2 px-4 py-3 shadow-sm ${hasPaymentStatus ? "border-lime-300 bg-lime-50/60" : styles.card}`}>
