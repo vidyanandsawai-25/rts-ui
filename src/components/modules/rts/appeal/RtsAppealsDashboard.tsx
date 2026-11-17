@@ -499,14 +499,14 @@ export default function RtsAppealsDashboard({
             {(searchTerm || statusFilter !== 'All' || levelFilter !== undefined) && (
               <Button
                 type="button"
-                variant="secondary"
+                variant="primary"
                 size="sm"
                 onClick={() => {
                   setSearchTerm('');
                   updateUrl({ search: '', status: 'All', tier: '', pageNumber: '1' });
                 }}
               >
-                {isMr ? 'पुसा' : isHi ? 'रीसेट' : 'Clear filters'}
+                {isMr ? 'रीसेट' : isHi ? 'रीसेट' : 'Reset Filters'}
               </Button>
             )}
           </div>
