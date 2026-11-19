@@ -1,6 +1,7 @@
 "use client";
 
-import { Facebook, ChevronRight, Mail, MapPin, Phone } from "lucide-react";
+import { ChevronRight, Mail, MapPin, Phone } from "lucide-react";
+import { FaFacebookF } from "react-icons/fa";
 
 import { SOCIAL_ICONS } from "../constants";
 import { PORTAL_EN, PORTAL_MR } from "../portal-translations";
@@ -70,7 +71,7 @@ export default function PortalFooter({ config, t, logoSrc }: Props) {
               </p>
               <div className="mt-4 flex gap-3">
                 {config.footer.socialMedia.map((s) => {
-                  const Icon = SOCIAL_ICONS[s.icon] ?? Facebook;
+                  const Icon = SOCIAL_ICONS[s.icon] ?? FaFacebookF;
                   return (
                     <a
                       key={s.platform}

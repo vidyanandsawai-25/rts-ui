@@ -7,10 +7,6 @@ import {
   FileSearch,
   UserCog,
   Calculator,
-  Facebook,
-  Instagram,
-  Youtube,
-  Twitter,
   Megaphone,
   Calendar,
   Settings,
@@ -18,6 +14,8 @@ import {
   Link2,
   Receipt,
 } from "lucide-react";
+import { FaFacebookF, FaInstagram, FaYoutube, FaTwitter } from "react-icons/fa";
+import type { IconType } from "react-icons";
 
 export const FEATURE_ICONS: Record<string, typeof Droplet> = {
   droplet: Droplet,
@@ -25,11 +23,11 @@ export const FEATURE_ICONS: Record<string, typeof Droplet> = {
   users: Users,
 };
 
-export const SOCIAL_ICONS: Record<string, typeof Facebook> = {
-  facebook: Facebook,
-  instagram: Instagram,
-  youtube: Youtube,
-  twitter: Twitter,
+export const SOCIAL_ICONS: Record<string, IconType> = {
+  facebook: FaFacebookF,
+  instagram: FaInstagram,
+  youtube: FaYoutube,
+  twitter: FaTwitter,
 };
 
 /** Maps PortalContent.iconName values (API) to lucide icons. */
