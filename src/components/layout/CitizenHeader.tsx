@@ -165,7 +165,7 @@ export function CitizenHeader({
                 <span className="hidden sm:inline">{t('howToApply')}</span>
               </button>
             {/* Language Selector */}
-            <LanguageSelector buttonClassName="h-9 w-9 justify-center sm:h-auto sm:w-auto" />
+            <LanguageSelector  />
 
             {/* Auth */}
             {mobile ? (
