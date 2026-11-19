@@ -1707,6 +1707,7 @@
     }
   },
   "workflowMaster": {
+    "stageCount": "{count} चरण",
     "changeStageOrder": "चरणों का क्रम बदलें",
     "applyStageOrder": "क्रम लागू करें",
     "stageOrderHelp": "चरणों को आवश्यक क्रम में रखें। बदलाव सहेजने के लिए कार्यप्रवाह सहेजें।",

@@ -1,21 +1,19 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import { GitMerge, Search, Trash2, UserRoundCog } from 'lucide-react';
+import { GitMerge, Search } from 'lucide-react';
+import WorkflowStageDrawer from './WorkflowStageDrawer';
+import WorkflowStageOrderDrawer from './WorkflowStageOrderDrawer';
 import WorkflowStageOfficerEditor from './WorkflowStageOfficerEditor';
+import { createWorkflowStageAction } from '@/app/[locale]/rts/configuration-settings/rts-workflows/actions';
 import {
   AddButton,
-  CancelButton,
   Card,
-  Drawer,
   EditButton,
   Input,
   MasterTable,
-  SaveButton,
   Select,
   StatusBadge,
-  TextArea,
-  ToggleSwitch,
 } from '@/components/common';
 import { useConfirm } from '@/components/common/ConfirmProvider';
 import type { Column } from '@/components/common/MasterTable';
@@ -27,7 +25,7 @@ import {
   RTS_DASHBOARD_TABLE_CONTAINER_CLASS,
   RTS_DASHBOARD_TABLE_HEAD_CLASS,
 } from '@/lib/utils/rts/dashboard-table-styles';
-interface WorkflowItem {
+export interface WorkflowItem {
   id: number;
   serviceId: number;
   flowName: string;
@@ -55,7 +53,7 @@ export interface StageConfigItem {
   userAllocationCount?: number;
 }
 
-interface RtsWorkflowsConfigProps {
+export interface RtsWorkflowsConfigProps {
   data: {
     workflows: WorkflowItem[];
     departments: { id: string; name: string; nameLocal?: string | null }[];
@@ -65,6 +63,7 @@ interface RtsWorkflowsConfigProps {
   getStagesByApprovalFlowId?: (approvalFlowId: number) => Promise<StageConfigItem[]>;
   saveWorkflow?: (data: {
     workflowId?: number;
+    originalStageIds?: number[];
     serviceId: number;
     flowName: string;
     isActive: boolean;
@@ -78,137 +77,14 @@ interface RtsWorkflowsConfigProps {
 
 type WorkflowTableRow = Record<string, unknown> & WorkflowItem;
 
-const actionPermissions = [
-  { field: 'canVerifyDocument', label: 'verifyDocs' },
-  { field: 'canEdit', label: 'canEdit' },
-  { field: 'canPay', label: 'canPay' },
-  { field: 'canApprove', label: 'approve' },
-  { field: 'canReturn', label: 'canReturn' },
-  { field: 'canReject', label: 'reject' },
-  { field: 'canUploadDocument', label: 'uploadDocs' },
-] as const;
-
-const viewPermissions = [
-  { field: 'canViewNoteSheet', label: 'canViewNoteSheet' },
-  { field: 'canIssueCertificate', label: 'canIssueCertificate' },
-] as const;
-
-function StageConfigCard({
-  stage,
-  onChange,
-  onRemove,
-  onManageUsers,
-}: {
-  stage: StageConfigItem;
-  onChange: (stage: StageConfigItem) => void;
-  onRemove: () => void;
-  onManageUsers: () => void;
-}) {
-  const t = useTranslations('rts.workflowMaster');
-  return (
-    <Card padding="sm" className="rounded-xl border-slate-200 shadow-sm">
-      <div className="mb-3 flex flex-col gap-2 border-b border-slate-100 pb-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:flex-1">
-          <h4 className="text-xs font-bold text-blue-950">
-            {t('stageNumber', { order: stage.stageOrder })}
-          </h4>
-          <StatusBadge
-            variant="info"
-            label={t('assignedUsers', { count: stage.userAllocationCount ?? 0 })}
-            className="whitespace-nowrap px-2 py-0.5 text-[11px] shadow-none"
-          />
-        </div>
-        <div className="flex w-full shrink-0 items-center justify-end gap-2 sm:w-auto">
-          <button
-            type="button"
-            onClick={onManageUsers}
-            disabled={!stage.id}
-            title={stage.id ? t('manageStageUsers') : t('saveStageBeforeUsers')}
-            className="flex items-center gap-1 whitespace-nowrap rounded-md border border-blue-200 px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <UserRoundCog className="h-3.5 w-3.5" aria-hidden="true" />
-            {t('manageStageUsers')}
-          </button>
-          <button
-            type="button"
-            onClick={onRemove}
-            aria-label={t('removeStage')}
-            title={t('removeStage')}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-rose-600 hover:bg-rose-50"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-      {!stage.id && <p className="mb-3 text-[11px] text-slate-500">{t('saveStageBeforeUsers')}</p>}
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Input
-          label={t('stageNameLabel')}
-          value={stage.stageName}
-          onChange={(event) => onChange({ ...stage, stageName: event.target.value })}
-          fullWidth
-          className="h-9 text-xs"
-        />
-        <Input
-          label={t('slaDaysLabel')}
-          type="number"
-          min={1}
-          value={stage.slaDays}
-          onChange={(event) => onChange({ ...stage, slaDays: Number(event.target.value) })}
-          fullWidth
-          className="h-9 text-xs"
-        />
-      </div>
-      <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/40 p-2 [&>div]:justify-between [&_span]:!text-xs">
-        <ToggleSwitch
-          checked={stage.isFinalStage}
-          onChange={(checked) => onChange({ ...stage, isFinalStage: checked })}
-          label={t('finalStage')}
-          showPopup={false}
-        />
-      </div>
-      <div className="mt-4">
-        <h5 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-600">
-          {t('approvalActionConfig')}
-        </h5>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {actionPermissions.map((permission) => (
-            <div
-              key={permission.field}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 [&>div]:justify-between [&_span]:!text-[11px]"
-            >
-              <ToggleSwitch
-                checked={Boolean(stage[permission.field])}
-                onChange={(checked) => onChange({ ...stage, [permission.field]: checked })}
-                label={t(permission.label)}
-                showPopup={false}
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="mt-4">
-        <h5 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-600">
-          {t('viewIssueConfig')}
-        </h5>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {viewPermissions.map((permission) => (
-            <div
-              key={permission.field}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 [&>div]:justify-between [&_span]:!text-[11px]"
-            >
-              <ToggleSwitch
-                checked={stage[permission.field]}
-                onChange={(checked) => onChange({ ...stage, [permission.field]: checked })}
-                label={t(permission.label)}
-                showPopup={false}
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-    </Card>
-  );
+function stageValues(stages: StageConfigItem[]) {
+  return stages.map(({ id, stageOrder, stageName, slaDays, canVerifyDocument, canEdit,
+    canViewNoteSheet, canIssueCertificate, canViewCertificate, canApprove, canReject,
+    canReturn, canPay, canUploadDocument, isFinalStage }) => ({
+    id, stageOrder, stageName, slaDays, canVerifyDocument, canEdit, canViewNoteSheet,
+    canIssueCertificate, canViewCertificate, canApprove, canReject, canReturn, canPay,
+    canUploadDocument: Boolean(canUploadDocument), isFinalStage,
+  }));
 }
 
 export default function RtsWorkflowsConfig({
@@ -221,6 +97,9 @@ export default function RtsWorkflowsConfig({
   const t = useTranslations('rts');
   const { confirm } = useConfirm();
   const [isPending, startTransition] = useTransition();
+  const [savingStage, setSavingStage] = useState(false);
+  const [orderDrawerOpen, setOrderDrawerOpen] = useState(false);
+  const [orderedStages, setOrderedStages] = useState<StageConfigItem[]>([]);
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -243,6 +122,8 @@ export default function RtsWorkflowsConfig({
   const [formIsActive, setFormIsActive] = useState<boolean>(false);
   const [stagesLoading, setStagesLoading] = useState(false);
   const [stagesError, setStagesError] = useState('');
+  const [originalStageIds, setOriginalStageIds] = useState<number[]>([]);
+  const [savedStages, setSavedStages] = useState<StageConfigItem[]>([]);
 
   // Stages for the active form
   const [stages, setStages] = useState<StageConfigItem[]>([
@@ -328,7 +209,26 @@ export default function RtsWorkflowsConfig({
     router.push(query ? `${pathname}?${query}` : pathname);
   };
 
-  const closeDrawer = () => updateDrawerRoute(null);
+  const closeDrawer = () => {
+    if (savingStage) return;
+    setOrderDrawerOpen(false);
+    updateDrawerRoute(null);
+  };
+
+  const openOrderDrawer = () => {
+    setOrderedStages([...stages]);
+    setOrderDrawerOpen(true);
+  };
+
+  const moveStage = (index: number, direction: -1 | 1) => {
+    setOrderedStages((current) => {
+      const target = index + direction;
+      if (target < 0 || target >= current.length) return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
 
   const openStageUsersDrawer = (stage: StageConfigItem) => {
     if (!editingWorkflow || !stage.id) {
@@ -364,6 +264,8 @@ export default function RtsWorkflowsConfig({
         setFormFlowName('');
         setFormIsActive(false);
         setStagesError('');
+        setOriginalStageIds([]);
+        setSavedStages([]);
         setStagesLoading(false);
         setStages([
           {
@@ -430,6 +332,8 @@ export default function RtsWorkflowsConfig({
       .then((loadedStages) => {
         if (!current) return;
         setStages(loadedStages);
+        setSavedStages(loadedStages);
+        setOriginalStageIds(loadedStages.flatMap((stage) => stage.id ? [stage.id] : []));
         setStagesError('');
       })
       .catch((error) => {
@@ -481,13 +385,11 @@ export default function RtsWorkflowsConfig({
     });
   };
 
-  const handleAddStage = () => {
-    setStages((prev) => [
-      ...prev,
-      {
-        stageOrder: prev.length + 1,
-        stageName: `Stage ${prev.length + 1}`,
-        slaDays: 3,
+  const handleAddStage = async (stageName: string, slaDays: number): Promise<boolean> => {
+    const stage: StageConfigItem = {
+        stageOrder: stages.length + 1,
+        stageName: stageName.trim(),
+        slaDays,
         canVerifyDocument: false,
         canEdit: false,
         canViewNoteSheet: false,
@@ -495,12 +397,65 @@ export default function RtsWorkflowsConfig({
         canViewCertificate: false,
         canApprove: false,
         canReject: false,
-        canReturn: true,
+        canReturn: false,
         canPay: false,
         canUploadDocument: false,
         isFinalStage: false,
-      },
-    ]);
+    };
+    if (!stage.stageName || !Number.isSafeInteger(slaDays) || slaDays < 1) {
+      toast.error(t('workflowMaster.invalidStage'));
+      return false;
+    }
+    if (!editingWorkflow) {
+      setStages((previous) => [...previous, stage]);
+      return true;
+    }
+    setSavingStage(true);
+    try {
+      const result = await createWorkflowStageAction(editingWorkflow.id, stage);
+      if (!result.success || !result.stageId) {
+        toast.error(result.error || t('workflowMaster.stageSaveFailed'));
+        return false;
+      }
+      setStages((previous) => [...previous, { ...stage, id: result.stageId, userAllocationCount: 0 }]);
+      setSavedStages((previous) => [...previous, { ...stage, id: result.stageId, userAllocationCount: 0 }]);
+      setOriginalStageIds((previous) => [...previous, result.stageId!]);
+      toast.success(t('workflowMaster.stageSaved'));
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('workflowMaster.stageSaveFailed'));
+      return false;
+    } finally {
+      setSavingStage(false);
+    }
+  };
+
+  const handleSaveStage = async (stage: StageConfigItem, index: number) => {
+    if (!editingWorkflow || savingStage) return;
+    if (!stage.stageName.trim() || !Number.isSafeInteger(stage.slaDays) || stage.slaDays < 1) {
+      toast.error(t('workflowMaster.invalidStage'));
+      return;
+    }
+    setSavingStage(true);
+    try {
+      const result = await createWorkflowStageAction(editingWorkflow.id, stage);
+      if (!result.success || !result.stageId) {
+        toast.error(result.error || t('workflowMaster.stageSaveFailed'));
+        return;
+      }
+      setStages((previous) =>
+        previous.map((item, itemIndex) =>
+          itemIndex === index && !item.id ? { ...item, id: result.stageId, userAllocationCount: 0 } : item
+        )
+      );
+      setSavedStages((previous) => [...previous, { ...stage, id: result.stageId }]);
+      setOriginalStageIds((previous) => [...previous, result.stageId!]);
+      toast.success(t('workflowMaster.stageSaved'));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('workflowMaster.stageSaveFailed'));
+    } finally {
+      setSavingStage(false);
+    }
   };
 
   const handleRemoveStage = (index: number) => {
@@ -558,6 +513,7 @@ export default function RtsWorkflowsConfig({
         if (saveWorkflow) {
           const res = await saveWorkflow({
             workflowId: editingWorkflow?.id,
+            originalStageIds: editingWorkflow ? originalStageIds : undefined,
             serviceId: Number(formServiceId),
             flowName: formFlowName.trim(),
             isActive: formIsActive,
@@ -797,182 +753,51 @@ export default function RtsWorkflowsConfig({
         rowClassName={() => 'hover:bg-blue-50'}
       />
 
-      {/* Add / Edit Drawer */}
-      <Drawer
-        open={isDrawerOpen}
-        onClose={closeDrawer}
-        title={editingWorkflow ? t('workflowMaster.editTitle') : t('workflowMaster.createTitle')}
-        width="md"
-        className="max-w-[96vw]"
-        hideHeader
-        bodyClassName="relative overflow-hidden"
-        footer={
-          <>
-            <CancelButton type="button" onClick={closeDrawer} label={t('workflowMaster.cancel')} />
-            <SaveButton
-              type="submit"
-              form="rts-workflow-form"
-              disabled={isPending || stagesLoading || Boolean(stagesError)}
-              isLoading={isPending}
-              label={editingWorkflow ? t('workflowMaster.update') : t('workflowMaster.save')}
-            />
-          </>
-        }
-      >
-        <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden bg-slate-50/60">
-          <header className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-blue-200 bg-[#143d7d] px-5 py-3 text-white shadow-sm">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/30 bg-white/10">
-                <GitMerge className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="truncate text-sm font-extrabold tracking-tight">
-                  {editingWorkflow
-                    ? t('workflowMaster.editTitle')
-                    : t('workflowMaster.createTitle')}
-                </h2>
-                <p className="truncate text-[11px] font-medium text-blue-100">
-                  {t('workflowMaster.drawerSubtitle')}
-                </p>
-              </div>
-            </div>
-          </header>
+      {isDrawerOpen && <WorkflowStageDrawer
+        isDrawerOpen={isDrawerOpen}
+        closeDrawer={closeDrawer}
+        editingWorkflow={editingWorkflow}
+        isPending={isPending}
+        hasChanges={!editingWorkflow ||
+          formDepartmentId !== (data.services.find((service) => Number(service.id) === editingWorkflow.serviceId)?.departmentId || '') ||
+          formServiceId !== String(editingWorkflow.serviceId) ||
+          formFlowName !== editingWorkflow.flowName ||
+          formIsActive !== editingWorkflow.isActive ||
+          JSON.stringify(stageValues(stages)) !== JSON.stringify(stageValues(savedStages))}
+        savingStage={savingStage}
+        stagesLoading={stagesLoading}
+        stagesError={stagesError}
+        handleSubmit={handleSubmit}
+        data={data}
+        locale={locale}
+        formDepartmentId={formDepartmentId}
+        formServices={formServices}
+        formServiceId={formServiceId}
+        formFlowName={formFlowName}
+        formIsActive={formIsActive}
+        setFormDepartmentId={setFormDepartmentId}
+        setFormServiceId={setFormServiceId}
+        setFormFlowName={setFormFlowName}
+        setFormIsActive={setFormIsActive}
+        openOrderDrawer={openOrderDrawer}
+        handleAddStage={handleAddStage}
+        stages={stages}
+        requestRemoveStage={requestRemoveStage}
+        openStageUsersDrawer={openStageUsersDrawer}
+        handleSaveStage={handleSaveStage}
+        setStages={setStages}
+      />}
 
-          <form
-            id="rts-workflow-form"
-            onSubmit={handleSubmit}
-            className="min-h-0 flex-1 space-y-3 overflow-y-auto p-2"
-          >
-            <Card padding="sm" className="rounded-2xl border-slate-200 p-4 shadow-sm">
-              <h3 className="mb-4 border-b border-slate-100 pb-3 text-sm font-extrabold text-blue-950">
-                {t('workflowMaster.workflowDetails')}
-              </h3>
-              <div className="grid gap-4">
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-700">
-                    {t('workflowMaster.departmentLabel')}
-                  </label>
-                  <Select
-                    value={formDepartmentId}
-                    selectSize="sm"
-                    ariaLabel={t('workflowMaster.departmentLabel')}
-                    options={[
-                      { label: t('workflowMaster.chooseDepartment'), value: '' },
-                      ...data.departments.map((department) => ({
-                        label:
-                          locale === 'mr'
-                            ? department.nameLocal || department.name
-                            : department.name,
-                        value: department.id,
-                      })),
-                    ]}
-                    onChange={(_, value) => {
-                      setFormDepartmentId(value);
-                      setFormServiceId('');
-                    }}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-700">
-                    {t('workflowMaster.rtsServiceLabel')}
-                  </label>
-                  <Select
-                    value={formServiceId}
-                    selectSize="sm"
-                    disabled={!formDepartmentId}
-                    ariaLabel={t('workflowMaster.rtsServiceLabel')}
-                    options={[
-                      { label: t('workflowMaster.chooseService'), value: '' },
-                      ...formServices.map((service) => ({
-                        label: locale === 'mr' ? service.nameLocal || service.name : service.name,
-                        value: service.id,
-                      })),
-                    ]}
-                    onChange={(_, value) => {
-                      setFormServiceId(value);
-                    }}
-                  />
-                </div>
-                <TextArea
-                  label={t('workflowMaster.flowNameLabel')}
-                  rows={2}
-                  maxLength={200}
-                  placeholder={t('workflowMaster.flowNamePh')}
-                  value={formFlowName}
-                  onChange={(event) => setFormFlowName(event.target.value)}
-                  className="min-h-20 resize-none text-sm"
-                  required
-                />
-                <div className="flex items-center rounded-xl border border-blue-100 bg-blue-50/50 px-4 py-3 [&>div]:w-full [&>div]:justify-between">
-                  <ToggleSwitch
-                    checked={formIsActive}
-                    onChange={setFormIsActive}
-                    label={t('workflowMaster.isActiveLabel')}
-                    activeLabel={t('workflowMaster.active')}
-                    inactiveLabel={t('workflowMaster.inactive')}
-                    showPopup={false}
-                  />
-                </div>
-              </div>
-            </Card>
-
-            <Card
-              padding="sm"
-              className="min-w-0 space-y-3 rounded-2xl border-slate-200 bg-slate-50/70 shadow-sm"
-            >
-              <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
-                <h3 className="text-sm font-extrabold text-blue-950">
-                  {t('workflowMaster.pipelineTitle')}
-                </h3>
-                <AddButton
-                  type="button"
-                  onClick={handleAddStage}
-                  size="xs"
-                  label={t('workflowMaster.addStage')}
-                />
-              </div>
-              {stagesError && (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
-                >
-                  {stagesError}
-                </p>
-              )}
-              {stagesLoading && (
-                <p className="text-xs text-slate-500">{t('workflowMaster.loadingStages')}</p>
-              )}
-              {!stagesLoading &&
-                stages.map((stage, index) => (
-                  <div key={stage.id ?? `new-${index}`} className="relative pl-9">
-                    {index < stages.length - 1 && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute bottom-[-0.75rem] left-[0.72rem] top-7 w-px bg-blue-200"
-                      />
-                    )}
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-3 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white ring-4 ring-slate-50"
-                    >
-                      {stage.stageOrder}
-                    </span>
-                    <StageConfigCard
-                      stage={stage}
-                      onRemove={() => requestRemoveStage(index)}
-                      onManageUsers={() => openStageUsersDrawer(stage)}
-                      onChange={(updated) =>
-                        setStages((previous) =>
-                          previous.map((item, itemIndex) => (itemIndex === index ? updated : item))
-                        )
-                      }
-                    />
-                  </div>
-                ))}
-            </Card>
-          </form>
-        </div>
-      </Drawer>
+      <WorkflowStageOrderDrawer
+        open={isDrawerOpen && orderDrawerOpen}
+        stages={orderedStages}
+        onMove={moveStage}
+        onClose={() => setOrderDrawerOpen(false)}
+        onApply={() => {
+          setStages(orderedStages.map((stage, index) => ({ ...stage, stageOrder: index + 1 })));
+          setOrderDrawerOpen(false);
+        }}
+      />
 
       <WorkflowStageOfficerEditor
         open={isStageUsersDrawerOpen}

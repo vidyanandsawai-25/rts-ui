@@ -1734,6 +1734,7 @@
     "searchResults": "शोध निकाल"
   },
   "workflowMaster": {
+    "stageCount": "{count} टप्पे",
     "changeStageOrder": "टप्प्यांचा क्रम बदला",
     "applyStageOrder": "क्रम लागू करा",
     "stageOrderHelp": "टप्पे आवश्यक क्रमाने लावा. बदल जतन करण्यासाठी कार्यप्रवाह जतन करा.",

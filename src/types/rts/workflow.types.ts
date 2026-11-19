@@ -46,6 +46,7 @@ export interface RtsApprovalFlowStageMasterApiItem {
   stageName: string;
   slaDays: number;
   canVerifyDocument: boolean;
+  canUploadDocument?: boolean;
   canEdit?: boolean;
   canViewNoteSheet?: boolean;
   canIssueCertificate?: boolean;

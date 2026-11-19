@@ -1725,6 +1725,7 @@
     "searchResults": "Search Results"
   },
   "workflowMaster": {
+    "stageCount": "{count} stages",
     "changeStageOrder": "Change Stage Order",
     "applyStageOrder": "Apply Order",
     "stageOrderHelp": "Move stages into the required order. Save the workflow to keep these changes.",

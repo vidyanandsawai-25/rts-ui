@@ -184,6 +184,7 @@ export async function getWorkflowStagesByApprovalFlowIdAction(
     stageName: stage.stageName,
     slaDays: stage.slaDays ?? 2,
     canVerifyDocument: Boolean(stage.canVerifyDocument),
+    canUploadDocument: Boolean(stage.canUploadDocument),
     canEdit: Boolean(stage.canEdit),
     canViewNoteSheet: Boolean(stage.canViewNoteSheet),
     canIssueCertificate: Boolean(stage.canIssueCertificate),
@@ -238,6 +239,39 @@ export async function getWorkflowStageAllocationsAction(
       }))
       .sort((left, right) => left.priority - right.priority),
   };
+}
+
+export async function createWorkflowStageAction(workflowId: number, stage: WorkflowStageItem) {
+  try {
+    if (!Number.isSafeInteger(workflowId) || workflowId <= 0 || stage.id) {
+      throw new Error('Choose an existing workflow and an unsaved stage.');
+    }
+    if (!stage.stageName.trim() || !Number.isSafeInteger(stage.slaDays) || stage.slaDays < 1) {
+      throw new Error('Enter a stage name and a valid SLA.');
+    }
+    const [flow, existingStages] = await Promise.all([
+      getApprovalFlowById(workflowId),
+      getApprovalFlowStages(workflowId),
+    ]);
+    if (!flow) throw new Error('Approval workflow was not found.');
+    if (!Number.isSafeInteger(stage.stageOrder) || stage.stageOrder < 1 ||
+        existingStages.some((item) => item.stageOrder === stage.stageOrder)) {
+      throw new Error('This stage order is already in use. Reopen the workflow before retrying.');
+    }
+    const { id: _id, userAllocationCount: _count, ...stageFields } = stage;
+    const created = await saveApprovalFlowStage({
+      ...stageFields,
+      approvalFlowId: workflowId,
+      stageName: stage.stageName.trim(),
+      canUploadDocument: Boolean(stage.canUploadDocument),
+    });
+    if (!Number.isSafeInteger(created.id) || created.id <= 0) {
+      throw new Error('Stage creation returned no valid ID. Reopen the workflow before retrying.');
+    }
+    return { success: true, stageId: created.id };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Failed to save stage.' };
+  }
 }
 
 export async function searchWorkflowUsersAction(
@@ -343,6 +377,7 @@ export async function saveWorkflowStageAllocationsAction(data: {
 
 export async function saveWorkflowWithStagesAction(data: {
   workflowId?: number;
+  originalStageIds?: number[];
   serviceId: number;
   flowName: string;
   isActive: boolean;
@@ -368,6 +403,11 @@ export async function saveWorkflowWithStagesAction(data: {
       throw new Error('An existing workflow cannot be moved to another service.');
     }
     const existingStages = existingFlow ? await getApprovalFlowStages(existingFlow.id) : [];
+    if (existingFlow && (!data.originalStageIds ||
+        existingStages.length !== data.originalStageIds.length ||
+        existingStages.some((stage) => !data.originalStageIds!.includes(stage.id)))) {
+      throw new Error('Workflow stages changed. Reopen the workflow before saving.');
+    }
     const existingById = new Map(existingStages.map((stage) => [stage.id, stage]));
     for (const stage of data.stages) {
       if (stage.id && !existingById.has(stage.id)) {
@@ -393,10 +433,6 @@ export async function saveWorkflowWithStagesAction(data: {
 
     startedWriting = true;
     for (const stage of removedStages) {
-      const allocations = await getStageUserAllocations(stage.id);
-      for (const allocation of allocations) {
-        if (allocation.id) await deleteStageUserAllocation(allocation.id);
-      }
       await deleteApprovalFlowStage(stage.id);
     }
 

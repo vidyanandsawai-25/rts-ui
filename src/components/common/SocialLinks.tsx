@@ -1,6 +1,6 @@
 'use client';
 
-import { Facebook, Twitter, Youtube, Instagram } from 'lucide-react';
+import { FaFacebookF, FaTwitter, FaYoutube, FaInstagram } from 'react-icons/fa';
 
 interface SocialLinksProps {
   className?: string;
@@ -24,28 +24,28 @@ export function SocialLinks({
         className="p-2 bg-slate-100 hover:bg-blue-100 hover:text-blue-600 rounded-lg transition-colors text-slate-550 shadow-sm"
         aria-label="Facebook"
       >
-        <Facebook className="w-3.5 h-3.5" />
+        <FaFacebookF className="w-3.5 h-3.5" aria-hidden="true" />
       </a>
       <a
         href={twitterUrl}
         className="p-2 bg-slate-100 hover:bg-sky-100 hover:text-sky-500 rounded-lg transition-colors text-slate-550 shadow-sm"
         aria-label="Twitter"
       >
-        <Twitter className="w-3.5 h-3.5" />
+        <FaTwitter className="w-3.5 h-3.5" aria-hidden="true" />
       </a>
       <a
         href={youtubeUrl}
         className="p-2 bg-slate-100 hover:bg-red-100 hover:text-red-600 rounded-lg transition-colors text-slate-550 shadow-sm"
         aria-label="Youtube"
       >
-        <Youtube className="w-3.5 h-3.5" />
+        <FaYoutube className="w-3.5 h-3.5" aria-hidden="true" />
       </a>
       <a
         href={instagramUrl}
         className="p-2 bg-slate-100 hover:bg-pink-100 hover:text-pink-600 rounded-lg transition-colors text-slate-550 shadow-sm"
         aria-label="Instagram"
       >
-        <Instagram className="w-3.5 h-3.5" />
+        <FaInstagram className="w-3.5 h-3.5" aria-hidden="true" />
       </a>
     </div>
   );

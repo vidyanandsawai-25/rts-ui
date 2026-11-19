@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Clock, ClockFading, UserRoundPen, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Clock, ClockFading, UserRoundPen, XCircle, Certificate } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Badge, type BadgeVariant } from '@/components/common/Badge';
 import { BanknotesIcon } from '@heroicons/react/24/outline';
@@ -184,6 +184,7 @@ export function ApprovalStagesTimeline({
         const stageKey = String(stage.id || idx);
         const isExpanded = Boolean(expandedStages[stageKey]);
         const displayName = cleanStageName(stage.stageName);
+        const isCompletedCertificateStage = isCompleted && displayName.toLowerCase().includes('certificate');
         const remark = stage.remark?.trim() || t('noRemarks');
         const recordedDate = formatStageDate(stage.createdDate, locale);
         const recordedTime = formatStageTime(stage.createdDate, locale);
@@ -240,18 +241,18 @@ export function ApprovalStagesTimeline({
                           : 'border border-slate-200 bg-slate-100 text-slate-400'
                 }`}
               >
-                {isPendingClearance ? <ClockFading className="size-3.5 stroke-[2.5]" /> : isCompleted ? <CheckCircle2 className="size-4 stroke-[2.5]" /> : isCompletedPaymentStage ? <BanknotesIcon className="size-3.5 stroke-[2.5]" /> : isCurrent ? <Clock className="size-3.5 stroke-[2.5]" /> : isRejected ? <XCircle className="size-4 stroke-[2.5]" /> : <span>{stage.stageOrder || idx + 1}</span>}
+                {isPendingClearance ? <ClockFading className="size-3.5 stroke-[2.5]" /> : isCompletedCertificateStage ? <Certificate className="size-3 stroke-[2.5]" /> : isCompleted ? <CheckCircle2 className="size-4 stroke-[2.5]" /> : isCompletedPaymentStage ? <BanknotesIcon className="size-3.5 stroke-[2.5]" /> : isCurrent ? <Clock className="size-3.5 stroke-[2.5]" /> : isRejected ? <XCircle className="size-4 stroke-[2.5]" /> : <span>{stage.stageOrder || idx + 1}</span>}
               </div>
               {idx < stages.length - 1 && (
                 <div
                   className={`mt-2 w-0.5 flex-1 transition-colors ${
                     isRejected
                       ? 'bg-rose-500'
+                      : isCompleted || isCompletedPaymentStage
+                        ? 'bg-emerald-500'
                       : isReturned || isCurrent || isPendingClearance
                         ? 'bg-amber-400'
-                        : isCompleted
-                          ? 'bg-emerald-500'
-                          : 'bg-slate-200'
+                        : 'bg-slate-200'
                   }`}
                   aria-hidden="true"
                 />
