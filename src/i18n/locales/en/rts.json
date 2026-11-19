@@ -517,6 +517,10 @@
       "title": "Quick citizen access",
       "badge": "One-click access",
       "actions": {
+        "guide": {
+          "label": "How to Apply?",
+          "description": "Step-by-step guide for online applications"
+        },
         "apply": {
           "label": "Apply for Service",
           "description": "Start a new request"
@@ -586,7 +590,35 @@
       "email": "RTS Email Support"
     }
   },
+  "citizenGuide": {
+    "openPdf": "Open PDF",
+    "find": {
+      "title": "Find your service",
+      "body": "Choose “{apply}”. Search by service name or browse by department. Open a service to check its time limit, fee, receiving officer and mandatory documents. Select “{proceed}”."
+    },
+    "login": {
+      "title": "Log in if prompted",
+      "body": "Property Tax, Water Connection and Trade License services require login. Choose UPIC ID, Property No or Mobile No. For Property No, select your sector and enter the property number. Enter the six-digit verification code and select a linked property when prompted. You can open guest services directly. If a department portal opens, continue there."
+    },
+    "submit": {
+      "title": "Complete and submit the form",
+      "body": "Fill in the required fields, check your mobile number, upload the required documents and accept any declaration shown. Choose “{draft}” to finish later. When ready, choose “{submit}”, review the details and confirm. Save your application number for tracking."
+    },
+    "pay": {
+      "title": "Pay the fee, if applicable",
+      "body": "Free services skip this step. For a paid service, the portal offers payment after submission or after approval, depending on the service. Once payment is confirmed, choose “{receipt}”."
+    },
+    "track": {
+      "title": "Track or correct your application",
+      "body": "Open “{track}” on the home page and search by application number or UPIC ID. Check each stage and the officer’s remarks. After login, choose “{details}” on your dashboard to see submitted details and attachments. If your application is returned for correction, read the remarks and choose “{correct}” when available."
+    },
+    "certificate": {
+      "title": "Get your certificate or file an appeal",
+      "body": "Once issued, view or download your certificate. If the portal displays a collection notice, collect the original from the department. If the time limit has passed or your application was rejected, choose “{appeal}” and check eligibility using your application number. If eligible, enter your grounds, submit the appeal and save the acknowledgement."
+    }
+  },
   "citizenHeader": {
+    "howToApply": "How to Apply ?",
     "switchPropertyError": "Failed to switch property.",
     "logoAlt": "Municipal corporation logo",
     "act": "Right to Service Act",
@@ -1693,6 +1725,16 @@
     "searchResults": "Search Results"
   },
   "workflowMaster": {
+    "changeStageOrder": "Change Stage Order",
+    "applyStageOrder": "Apply Order",
+    "stageOrderHelp": "Move stages into the required order. Save the workflow to keep these changes.",
+    "moveStageUp": "Move {stage} up",
+    "moveStageDown": "Move {stage} down",
+    "stageSaveNotice": "Saving creates this stage immediately. Assign users promptly, especially in an active workflow.",
+    "saveStage": "Save stage",
+    "invalidStage": "Enter a stage name and a valid SLA.",
+    "stageSaved": "Stage saved. You can now assign users.",
+    "stageSaveFailed": "Could not save the stage.",
     "title": "Approval Workflow Master Configuration",
     "subtitle": "Configure multi-stage approval pipelines and SLAs for RTS Services",
     "addBtn": "Add New Workflow",
@@ -2266,7 +2308,7 @@
       "title": "Report Filters",
       "hideFilters": "Hide Filters",
       "showFilters": "Show Filters",
-      "resetAll": "Reset All Filters",
+      "refreshTable": "Refresh",
       "clearFilters": "Clear filters",
       "columns": "Customize Columns",
       "displayColumns": "Display Columns",

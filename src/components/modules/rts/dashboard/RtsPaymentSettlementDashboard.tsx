@@ -1482,11 +1482,13 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
               variant="secondary"
               size="sm"
               icon={RefreshCw}
-              className="!w-8 !px-0 mb-4"
+              className="mb-4"
               title={t('paymentSettlement.buttons.refresh')}
               isLoading={isPending}
               aria-label={t('paymentSettlement.buttons.refresh')}
-            />
+            >
+              {t('paymentSettlement.buttons.refresh')}
+            </Button>
           </div>
 
           {/* Filter Inputs Form */}

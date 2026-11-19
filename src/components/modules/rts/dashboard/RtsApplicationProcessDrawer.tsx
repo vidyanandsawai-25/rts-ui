@@ -66,10 +66,7 @@ import {
 import { hasApprovalOfficerAccess } from '@/lib/utils/rts/approval-officer-access';
 import { getRtsApplicationStatusBadgeProps } from '@/lib/utils/rts/application-status-badge';
 import { getApplicationFieldDisplayLabel } from '@/lib/utils/rts/application-field-label';
-import {
-  getPaymentDemandStatus,
-  isWorkflowActionBlockedByPayment,
-} from '@/lib/utils/rts/payment-demand-status';
+import { getPaymentDemandStatus } from '@/lib/utils/rts/payment-demand-status';
 import {
   parseFileLatLogCaptureMetadata,
   type FileLatLogCaptureMetadata,
@@ -238,6 +235,7 @@ export default function RtsApplicationProcessDrawer({
   onCertificateIssued,
 }: RtsApplicationProcessDrawerProps) {
   const t = useTranslations('rts.applicationDashboard.processDrawer');
+  const tCitizen = useTranslations('rts.citizenDashboard');
   const tCommon = useTranslations('common');
   const locale = useLocale();
   const numberFormatter = new Intl.NumberFormat(
@@ -269,7 +267,6 @@ export default function RtsApplicationProcessDrawer({
   const [documentPreviewError, setDocumentPreviewError] = useState<string | null>(null);
   const [isDocumentPreviewLoading, setIsDocumentPreviewLoading] = useState(false);
   const accessToastKey = useRef<string | null>(null);
-  const postApprovalAccessToastKey = useRef<string | null>(null);
 
   const applicationId = record?.applicationId;
 
@@ -341,37 +338,21 @@ export default function RtsApplicationProcessDrawer({
   const isReceiptAvailable = normalizedEffectivePaymentStatus === 'SUCCESS';
   const { payableFee, isFreeService, isPaymentSuccessful, hasOutstandingPayment } = getPaymentDemandStatus({
     payableFee: verification?.payableFee,
-    localIsPaid: isPaidLocal,
+    localIsPaid: normalizedEffectivePaymentStatus && normalizedEffectivePaymentStatus !== 'SUCCESS'
+      ? false
+      : isPaidLocal,
     // PENDING_CLEARANCE is an unpaid transaction until the bank settles it,
     // even if a legacy response happens to set isPaid or include a receipt number.
-    apiIsPaid: isPaymentPendingClearance ? false : verification?.isPaid,
+    apiIsPaid: normalizedEffectivePaymentStatus && normalizedEffectivePaymentStatus !== 'SUCCESS'
+      ? false
+      : verification?.isPaid,
     paymentStatus: effectivePaymentStatus,
   });
-  const isPaymentAfterApproval = Boolean(verification?.isPaymentAfterApproval);
   const paymentWorkflowBlockMessage = isPaymentPendingClearance
-    ? t('paymentPendingClearance')
-    : t('paymentRequiredBeforeApproval');
-  const isVerificationBlockedByPreApprovalPayment = isWorkflowActionBlockedByPayment({
-    hasOutstandingPayment,
-    isPaymentAfterApproval,
-    currentStageCanPay: verification?.canPay,
-    isFinalStage: verification?.isFinalStage,
-    action: 'verify',
-  });
-  const isApprovalBlockedByPreApprovalPayment = isWorkflowActionBlockedByPayment({
-    hasOutstandingPayment,
-    isPaymentAfterApproval,
-    currentStageCanPay: verification?.canPay,
-    isFinalStage: verification?.isFinalStage,
-    action: 'approve',
-  });
-
-  const isApproved = Boolean(
-    verification?.applicationStatus?.toLowerCase() === 'approved' ||
-    record?.applicationStatus?.toLowerCase() === 'approved' ||
-    (data?.verification?.applicationStatus &&
-      data.verification.applicationStatus.toLowerCase() === 'approved')
-  );
+    ? tCitizen('paymentPendingClearance')
+    : t('paymentRequiredToProceed');
+  const isVerificationBlockedByPreApprovalPayment = hasOutstandingPayment && Boolean(verification?.canPay);
+  const isApprovalBlockedByPreApprovalPayment = isVerificationBlockedByPreApprovalPayment;
 
   const certType = data?.details?.certificateType ?? verification?.certificateType ?? 0;
   const isCertRequired =
@@ -380,22 +361,10 @@ export default function RtsApplicationProcessDrawer({
   const hasIssuedCertificate = Boolean(data?.details?.issuedCertificateGuid);
 
   const hasOfficerAccess = hasApprovalOfficerAccess(data?.currentUserId, verification?.officerId);
-  // Once approved, certificate authority belongs to the resolved assignment in
-  // approval-officer, not necessarily the current/final workflow-stage officer.
-  const hasPostApprovalPaymentAccess = Boolean(
-    data?.currentUserId &&
-      verification?.collectPaymentByUserIds?.includes(data.currentUserId)
-  );
-  const hasApprovedCertificateIssueAccess = Boolean(
-    data?.currentUserId &&
-      verification?.issueCertificateByUserIds?.includes(data.currentUserId)
-  );
+  const canManageCertificate = hasOfficerAccess && Boolean(verification?.canIssueCertificate);
   const canRecordPaymentFromStatusCard = Boolean(
-    hasOutstandingPayment &&
-      !isPaymentPendingClearance &&
-      (isPaymentAfterApproval
-        ? isApproved && hasPostApprovalPaymentAccess
-        : verification?.canPay && hasOfficerAccess)
+    hasOutstandingPayment && !isPaymentPendingClearance &&
+      verification?.canPay && hasOfficerAccess
   );
   // Certificates are issued only after a fee-based service reports SUCCESS.
   // A no-fee service has no transaction to wait for.
@@ -413,7 +382,7 @@ export default function RtsApplicationProcessDrawer({
   };
 
   const availableActions =
-    verification && hasOfficerAccess && !isApproved
+    verification && hasOfficerAccess
       ? ACTIONS.filter((action) => {
           if (action.key === 'canPay') {
             // Payment is rendered from the payment status card so it always
@@ -423,6 +392,15 @@ export default function RtsApplicationProcessDrawer({
           return Boolean(verification[action.key]);
         })
       : [];
+
+  const hasRemarkAction =
+    verification?.canVerifyDocument === true || verification?.canApprove === true ||
+    verification?.canReject === true || verification?.canReturn === true;
+  const isPaymentOrCertificateStage =
+    verification?.canPay === true || verification?.canIssueCertificate === true;
+  const showRemarks = hasOfficerAccess &&
+    (hasRemarkAction || (!isPaymentOrCertificateStage && isEditing && verification?.canEdit === true));
+  const remarksDisabled = isSubmittingDecision || isPaymentOrCertificateStage;
 
   const predefinedRemarkOptions = [
     ...(verification?.canVerifyDocument
@@ -446,11 +424,7 @@ export default function RtsApplicationProcessDrawer({
     : '';
 
   useEffect(() => {
-    // Approved applications have no remaining workflow action. Suppress the
-    // current-stage warning because payment/certificate authority is resolved
-    // independently after approval.
-    const usesPostApprovalAuthorization = isApproved;
-    if (!open || !verification || hasOfficerAccess || usesPostApprovalAuthorization) {
+    if (!open || !verification || hasOfficerAccess) {
       accessToastKey.current = null;
       return;
     }
@@ -469,63 +443,6 @@ export default function RtsApplicationProcessDrawer({
     data?.currentUserId,
     data?.currentUserName,
     hasOfficerAccess,
-    isApproved,
-    isPaymentAfterApproval,
-    open,
-    t,
-    verification,
-  ]);
-
-  useEffect(() => {
-    // A deferred-payment application has distinct officers for payment and
-    // certificate work. Certificate access is resolved for every approved
-    // application, irrespective of when the payment was collected.
-    if (!open || !verification || !isApproved) {
-      postApprovalAccessToastKey.current = null;
-      return;
-    }
-
-    const currentUserId = data?.currentUserId;
-    const paymentAccessDenied =
-      isPaymentAfterApproval &&
-      hasOutstandingPayment &&
-      !isPaymentPendingClearance &&
-      !verification.collectPaymentByUserIds?.includes(currentUserId ?? -1);
-    const certificateAccessDenied =
-      isCertificatePaymentSettled &&
-      isCertRequired &&
-      !hasIssuedCertificate &&
-      !hasApprovedCertificateIssueAccess;
-
-    const toastKey = paymentAccessDenied
-      ? `payment:${verification.applicationId}:${currentUserId ?? 'anonymous'}`
-      : certificateAccessDenied
-        ? `certificate:${verification.applicationId}:${currentUserId ?? 'anonymous'}`
-        : null;
-
-    if (!toastKey) {
-      postApprovalAccessToastKey.current = null;
-      return;
-    }
-
-    if (postApprovalAccessToastKey.current === toastKey) return;
-
-    postApprovalAccessToastKey.current = toastKey;
-    toast.error(
-      paymentAccessDenied
-        ? t('paymentRecordingUnauthorized')
-        : t('certificateIssuanceUnauthorized')
-    );
-  }, [
-    data?.currentUserId,
-    hasIssuedCertificate,
-    hasOutstandingPayment,
-    hasApprovedCertificateIssueAccess,
-    isApproved,
-    isCertRequired,
-    isPaymentAfterApproval,
-    isPaymentPendingClearance,
-    isCertificatePaymentSettled,
     open,
     t,
     verification,
@@ -876,15 +793,12 @@ export default function RtsApplicationProcessDrawer({
                   );
                 })}
 
-                {/* Certificate Action Button: Visible AFTER application is approved ONLY if certificate is required (CertificateType != 0) */}
-                {Boolean(isApproved) && isCertRequired && (
+                {/* Show issued certificates and actions allowed at the current stage. */}
+                {isCertRequired && (
                   (() => {
                     const isManual = certType === 2 || Boolean(verification?.isManualCertificate);
-                    const canManageCertificate = isApproved
-                      ? hasApprovedCertificateIssueAccess
-                      : hasOfficerAccess && Boolean(verification?.canIssueCertificate);
 
-                    // 1. Certificate already exists -> View Certificate
+                    // Certificate already exists -> View Certificate
                     if (hasIssuedCertificate) {
                       return (
                         <Button
@@ -906,16 +820,8 @@ export default function RtsApplicationProcessDrawer({
                       return null;
                     }
 
-                    // Payment is settled (or the service is free), so report a
-                    // missing certificate permission explicitly rather than
-                    // silently hiding the action. Approved applications use
-                    // the resolved user IDs returned by approval-officer.
-                    if (isApproved && !canManageCertificate) {
-                      return (
-                        <p className="max-w-xs text-[11px] font-semibold text-rose-700">
-                          {t('certificateIssuanceUnauthorized')}
-                        </p>
-                      );
+                    if (!canManageCertificate) {
+                      return null;
                     }
 
                     // 2. Manual Certificate (Type 2) -> Upload Certificate.
@@ -1370,16 +1276,9 @@ export default function RtsApplicationProcessDrawer({
                                   शासकीय शुल्क प्रलंबित: ₹{payableFee}
                                 </p>
                                 <p className="text-[11px] font-medium text-amber-700 leading-relaxed">
-                                  {isPaymentAfterApproval &&
-                                  isApproved &&
-                                  !isPaymentPendingClearance &&
-                                  !hasPostApprovalPaymentAccess
-                                    ? t('paymentRecordingUnauthorized')
-                                    : isPaymentPendingClearance
-                                    ? t('paymentPendingClearance')
-                                    : isPaymentAfterApproval
-                                    ? t('paymentRequiredAfterApproval')
-                                    : t('paymentRequiredBeforeApproval')}
+                                  {isPaymentPendingClearance
+                                    ? tCitizen('paymentPendingClearance')
+                                    : t('paymentRequiredToProceed')}
                                 </p>
                               </div>
                             </div>
@@ -1403,7 +1302,7 @@ export default function RtsApplicationProcessDrawer({
                         </section>
                       ) : null)}
 
-                    {hasOfficerAccess && !isApproved ? (
+                    {showRemarks ? (
                       <section className="rounded-xl border border-blue-200 bg-white p-4 shadow-sm mb-1">
                         <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-3">
                           <Shield className="h-4 w-4 text-blue-600" />
@@ -1421,7 +1320,7 @@ export default function RtsApplicationProcessDrawer({
                           <select
                             id="predefined-officer-remark"
                             value={selectedPredefinedRemark}
-                            disabled={isSubmittingDecision || predefinedRemarkOptions.length === 0}
+                            disabled={remarksDisabled || predefinedRemarkOptions.length === 0}
                             onChange={(event) => setOfficerRemark(event.target.value)}
                             className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                           >
@@ -1442,7 +1341,7 @@ export default function RtsApplicationProcessDrawer({
                           rows={4}
                           className="min-h-24 text-xs"
                           value={officerRemark}
-                          disabled={isSubmittingDecision}
+                          disabled={remarksDisabled}
                           onChange={(event) => setOfficerRemark(event.target.value)}
                           placeholder={t('remarkPlaceholder')}
                         />

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Clock, UserRoundPen, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Clock, ClockFading, UserRoundPen, XCircle } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Badge, type BadgeVariant } from '@/components/common/Badge';
 import { BanknotesIcon } from '@heroicons/react/24/outline';
@@ -178,6 +178,7 @@ export function ApprovalStagesTimeline({
         const isRejected = visualState === 'rejected';
         const isReturned = visualState === 'returned';
         const normalizedStatus = getNormalizedStatus(stage);
+        const isPendingClearance = normalizedStatus.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ') === 'pending clearance';
         const isPaymentStage = isCurrent && isPaymentStatus(normalizedStatus);
         const isCompletedPaymentStage = isPaymentStage && isCompletedPaymentStatus(normalizedStatus);
         const stageKey = String(stage.id || idx);
@@ -194,7 +195,10 @@ export function ApprovalStagesTimeline({
 
         let statusText = stage.status || 'Pending';
         let badgeVariant: BadgeVariant = 'secondary';
-        if (isRejected) {
+        if (isPendingClearance) {
+          statusText = stage.status || 'Pending Clearance';
+          badgeVariant = 'warning';
+        } else if (isRejected) {
           statusText = stage.status || 'Rejected';
           badgeVariant = 'destructive';
         } else if (isReturned) {
@@ -221,7 +225,9 @@ export function ApprovalStagesTimeline({
             <div className="flex w-6 shrink-0 flex-col items-center">
               <div
                 className={`z-10 mt-2 flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-all ${
-                  isCompleted
+                  isPendingClearance
+                    ? 'bg-amber-500 text-white shadow-sm ring-2 ring-amber-100'
+                    : isCompleted
                     ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
                     : isCompletedPaymentStage
                       ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
@@ -234,14 +240,14 @@ export function ApprovalStagesTimeline({
                           : 'border border-slate-200 bg-slate-100 text-slate-400'
                 }`}
               >
-                {isCompleted ? <CheckCircle2 className="size-4 stroke-[2.5]" /> : isCompletedPaymentStage ? <BanknotesIcon className="size-3.5 stroke-[2.5]" /> : isCurrent ? <Clock className="size-3.5 stroke-[2.5]" /> : isRejected ? <XCircle className="size-4 stroke-[2.5]" /> : <span>{stage.stageOrder || idx + 1}</span>}
+                {isPendingClearance ? <ClockFading className="size-3.5 stroke-[2.5]" /> : isCompleted ? <CheckCircle2 className="size-4 stroke-[2.5]" /> : isCompletedPaymentStage ? <BanknotesIcon className="size-3.5 stroke-[2.5]" /> : isCurrent ? <Clock className="size-3.5 stroke-[2.5]" /> : isRejected ? <XCircle className="size-4 stroke-[2.5]" /> : <span>{stage.stageOrder || idx + 1}</span>}
               </div>
               {idx < stages.length - 1 && (
                 <div
                   className={`mt-2 w-0.5 flex-1 transition-colors ${
                     isRejected
                       ? 'bg-rose-500'
-                      : isReturned || isCurrent
+                      : isReturned || isCurrent || isPendingClearance
                         ? 'bg-amber-400'
                         : isCompleted
                           ? 'bg-emerald-500'
@@ -254,7 +260,9 @@ export function ApprovalStagesTimeline({
 
             <div
               className={`${idx < stages.length - 1 ? 'mb-2' : ''} flex-1 rounded-xl border text-xs transition-all ${
-                isCurrent
+                isPendingClearance
+                  ? 'border-amber-300 bg-amber-50/40 shadow-sm'
+                  : isCurrent
                   ? isPaymentStage
                     ? 'border-lime-300 bg-lime-50/60 shadow-sm'
                     : 'border-amber-300 bg-amber-50/40 shadow-sm'

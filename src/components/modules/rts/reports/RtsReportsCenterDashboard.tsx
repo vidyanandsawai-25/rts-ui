@@ -1212,8 +1212,10 @@ export default function RtsReportsCenterDashboard({
               onClick={() => startTransition(() => router.refresh())}
               disabled={isNavigating}
               isLoading={isNavigating}
-              title={t('filters.resetAll')}
-            />
+              title={t('filters.refreshTable')}
+            >
+              {t('filters.refreshTable')}
+            </Button>
           </div>
         </div>
 
