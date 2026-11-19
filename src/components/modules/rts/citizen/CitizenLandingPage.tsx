@@ -35,6 +35,7 @@ import type { CitizenLandingApplicationCounts } from '@/types/rts/rtsmisdashboar
 import { CitizenJourneyHero } from './CitizenJourneyHero';
 import ApplicationAndTrackingDrawer from './ApplicationAndTrackingDrawer';
 import CitizenAppealModal from './CitizenAppealModal';
+import { CitizenHowToApplyModal } from './CitizenHowToApplyModal';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -103,6 +104,7 @@ export function CitizenLandingPage({
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [isAppealModalOpen, setIsAppealModalOpen] = useState(false);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [appealModalAppNo, setAppealModalAppNo] = useState('');
   const [isCreatingExternalApplication, startExternalTransition] = useTransition();
   const departmentScrollRef = useRef<HTMLElement | null>(null);
@@ -441,6 +443,15 @@ export function CitizenLandingPage({
       accent: 'from-indigo-500 to-blue-500',
       hoverClass: 'hover:border-indigo-200 hover:bg-indigo-50/50',
     },
+    {
+      id: 'guide',
+      label: t('quickAccess.actions.guide.label'),
+      description: t('quickAccess.actions.guide.description'),
+      icon: <Icons.BookOpen className="w-5 h-5 text-blue-600" />,
+      iconBg: 'bg-blue-50',
+      accent: 'from-blue-500 to-cyan-500',
+      hoverClass: 'hover:border-blue-200 hover:bg-blue-50/50',
+    },
   ];
 
   // ── Active dept ────────────────────────────────────────────────────────────
@@ -503,6 +514,10 @@ export function CitizenLandingPage({
                   key={action.label}
                   type="button"
                   onClick={() => {
+                    if (action.id === 'guide') {
+                      setIsGuideOpen(true);
+                      return;
+                    }
                     if (action.id === 'track' || action.id === 'pay' || action.id === 'download') {
                       updateTrackingDrawerRoute(true);
                       return;
@@ -513,7 +528,7 @@ export function CitizenLandingPage({
                     }
                     handleActionClick();
                   }}
-                  className={`group relative flex min-h-[80px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white p-2.5 text-center transition duration-300 hover:-translate-y-1 hover:shadow-lg sm:min-h-[78px] sm:items-start sm:text-left ${action.hoverClass}`}
+                  className={`group relative flex min-h-[80px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white p-2.5 text-center transition duration-300 hover:-translate-y-1 hover:shadow-lg sm:min-h-[78px] sm:items-start sm:text-left ${action.id === 'guide' ? 'col-span-2 sm:col-span-3 lg:col-span-6' : ''} ${action.hoverClass}`}
                 >
                   <span
                     className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${action.accent}`}
@@ -529,7 +544,7 @@ export function CitizenLandingPage({
                   <h3 className="mt-2 text-[10px] font-black leading-tight text-slate-800 sm:text-[11px]">
                     {action.label}
                   </h3>
-                  <p className="mt-1 hidden text-[9px] font-semibold leading-3 text-slate-400 2xl:line-clamp-1">
+                  <p className={`mt-1 text-[9px] font-semibold leading-3 text-slate-400 ${action.id === 'guide' ? '' : 'hidden 2xl:line-clamp-1'}`}>
                     {action.description}
                   </p>
                 </button>
@@ -1000,6 +1015,7 @@ export function CitizenLandingPage({
           );
         })()}
 
+      <CitizenHowToApplyModal open={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
       <ApplicationAndTrackingDrawer
         open={isTrackingOpen}
         initialSearchValue={trackParam}

@@ -5,11 +5,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { User, Landmark } from 'lucide-react';
+import { User, Landmark, BookOpen } from 'lucide-react';
 
 import { LanguageSelector } from '@/components/common/LanguageSelector';
 import { UserProfileDropdown, Drawer } from '@/components/common';
 import ApplicationAndTrackingDrawer from '@/components/modules/rts/citizen/ApplicationAndTrackingDrawer';
+import { CitizenHowToApplyModal } from '@/components/modules/rts/citizen/CitizenHowToApplyModal';
 import {
   logoutCitizenAction,
   switchCitizenPropertyAction,
@@ -37,6 +38,7 @@ export function CitizenHeader({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [isPropertiesDrawerOpen, setIsPropertiesDrawerOpen] = useState(false);
   const currentLocale = useLocale();
   const t = useTranslations('rts.citizenHeader');
@@ -83,6 +85,7 @@ export function CitizenHeader({
   const ulbName = getUlbName();
   const ulbLocalName = getUlbLocalName();
   return (
+    <>
     <header className="fixed inset-x-0 top-0 z-50 overflow-visible">
       {/* ── Same exact height & bg as admin Header ── */}
       <div
@@ -151,8 +154,18 @@ export function CitizenHeader({
 
           {/* RIGHT: Language + Auth */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={t('howToApply')}
+                onClick={() => setGuideOpen(true)}
+                className="flex h-9 w-9 items-center justify-center gap-2 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/30 text-[10px] sm:text-sm font-semibold rounded-lg shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <BookOpen className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">{t('howToApply')}</span>
+              </button>
             {/* Language Selector */}
-            <LanguageSelector />
+            <LanguageSelector buttonClassName="h-9 w-9 justify-center sm:h-auto sm:w-auto" />
 
             {/* Auth */}
             {mobile ? (
@@ -167,11 +180,12 @@ export function CitizenHeader({
             ) : (
               <button
                 onClick={() => router.push(`/${activeLocale}/service/login`)}
-                className="flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 bg-white/15 hover:bg-white/25 text-white border border-white/30 text-xs sm:text-sm font-semibold rounded-lg shadow-sm transition-all cursor-pointer whitespace-nowrap"
+                aria-label={t('login')}
+                className="flex h-9 w-9 items-center justify-center gap-1.5 sm:h-auto sm:w-auto sm:px-4 sm:py-2 bg-white/15 hover:bg-white/25 text-white border border-white/30 text-xs sm:text-sm font-semibold rounded-lg shadow-sm transition-all cursor-pointer whitespace-nowrap"
                 type="button"
               >
-                <User className="w-3.5 h-3.5 shrink-0" />
-                <span>{t('login')}</span>
+                <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">{t('login')}</span>
               </button>
             )}
           </div>
@@ -243,5 +257,7 @@ export function CitizenHeader({
         </div>
       </Drawer>
     </header>
+    <CitizenHowToApplyModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+    </>
   );
 }

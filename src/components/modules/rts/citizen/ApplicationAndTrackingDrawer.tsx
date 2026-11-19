@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock3,
+  ClockFading,
   Download,
   FileCheck2,
   Search,
@@ -1011,28 +1012,29 @@ export default function ApplicationAndTrackingDrawer({
                   <div className="space-y-2">
                     {stages.map((stage, index) => {
                       const visual = statusVisual(stage, index, terminalStageIndex);
+                      const isPendingClearance = (stage.status ?? "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ") === "pending clearance";
                       const styles = stageStyle(visual);
                       const hasPaymentStatus = visual === "current" && isPaymentStage(stage);
                       const isCompletedPayment = hasPaymentStatus && isCompletedPaymentStage(stage);
                       const stageTimestamp = formatStageTimestamp(stage.createdDate ?? stage.completedDate);
                       const officerName = [stage.firstName, stage.lastName].filter(Boolean).join(" ") || stage.userName || stage.assignedToName || "-";
-                      const stageStatusLabel = (visual === "reverted" || visual === "rejected" || visual === "approved" || isCompletedPayment)
+                      const stageStatusLabel = (isPendingClearance || visual === "reverted" || visual === "rejected" || visual === "approved" || isCompletedPayment)
                         ? stage.status?.trim() || statusLabel(visual)
                         : statusLabel(visual);
 
                       return (
                         <div key={stage.approvalFlowStageId} className="relative pl-9">
-                          <div className={`absolute left-0 top-0 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${isCompletedPayment ? "bg-emerald-500 text-white" : styles.marker}`}>
-                            {visual === "approved" ? <CheckCircle2 className="h-4 w-4" /> : isCompletedPayment ? <Banknote className="h-4 w-4" /> : visual === "rejected" ? <XCircle className="h-4 w-4" /> : visual === "reverted" ? <RotateCcw className="h-4 w-4" /> : stage.stageOrder}
+                          <div className={`absolute left-0 top-0 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${isPendingClearance ? "bg-amber-500 text-white" : isCompletedPayment ? "bg-emerald-500 text-white" : styles.marker}`}>
+                            {isPendingClearance ? <ClockFading className="h-4 w-4" /> : visual === "approved" ? <CheckCircle2 className="h-4 w-4" /> : isCompletedPayment ? <Banknote className="h-4 w-4" /> : visual === "rejected" ? <XCircle className="h-4 w-4" /> : visual === "reverted" ? <RotateCcw className="h-4 w-4" /> : stage.stageOrder}
                           </div>
-                          {index < stages.length - 1 && <div className={`absolute left-[13px] top-7 h-[calc(100%-12px)] w-0.5 ${styles.connector}`} />}
-                          <article className={`rounded-lg border-2 px-4 py-3 shadow-sm ${hasPaymentStatus ? "border-lime-300 bg-lime-50/60" : styles.card}`}>
+                          {index < stages.length - 1 && <div className={`absolute left-[13px] top-7 h-[calc(100%-12px)] w-0.5 ${isPendingClearance ? "bg-amber-400" : styles.connector}`} />}
+                          <article className={`rounded-lg border-2 px-4 py-3 shadow-sm ${isPendingClearance ? "border-amber-300 bg-amber-50/40" : hasPaymentStatus ? "border-lime-300 bg-lime-50/60" : styles.card}`}>
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
                                 <h5 className="font-medium text-slate-800">{stage.stageName}</h5>
                                 <p className="mt-1 text-xs text-slate-600">{COPY.officer}: <span className="font-semibold">{officerName}</span></p>
                               </div>
-                              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${isCompletedPayment ? "bg-emerald-100 text-emerald-700" : styles.badge}`}>{stageStatusLabel}</span>
+                              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${isPendingClearance ? "bg-amber-100 text-amber-800" : isCompletedPayment ? "bg-emerald-100 text-emerald-700" : styles.badge}`}>{stageStatusLabel}</span>
                             </div>
                             {stageTimestamp && (
                               <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
