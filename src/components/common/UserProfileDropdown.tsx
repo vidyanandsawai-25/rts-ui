@@ -82,7 +82,7 @@ export function UserProfileDropdown({
       {/* Trigger Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2.5 px-3 py-1.5 sm:px-4 sm:py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-full transition-all text-white shadow-sm cursor-pointer"
+        className="flex items-center gap-2.5 px-1 py-1 sm:px-1.5 sm:py-1.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-full transition-all text-white shadow-sm cursor-pointer"
         type="button"
       >
         {/* Circle Avatar with Initials (using first letter of Name or 'C') */}
