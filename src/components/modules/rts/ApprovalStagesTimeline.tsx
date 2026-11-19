@@ -241,7 +241,7 @@ export function ApprovalStagesTimeline({
                           : 'border border-slate-200 bg-slate-100 text-slate-400'
                 }`}
               >
-                {isPendingClearance ? <ClockFading className="size-3.5 stroke-[2.5]" /> : isCompletedCertificateStage ? <Certificate className="size-3 stroke-[2.5]" /> : isCompleted ? <CheckCircle2 className="size-4 stroke-[2.5]" /> : isCompletedPaymentStage ? <BanknotesIcon className="size-3.5 stroke-[2.5]" /> : isCurrent ? <Clock className="size-3.5 stroke-[2.5]" /> : isRejected ? <XCircle className="size-4 stroke-[2.5]" /> : <span>{stage.stageOrder || idx + 1}</span>}
+                {isPendingClearance ? <ClockFading className="size-3.5 stroke-[2.5]" /> : isCompletedCertificateStage ? <Certificate className="size-3.5 stroke-[2.5]" /> : isCompleted ? <CheckCircle2 className="size-4 stroke-[2.5]" /> : isCompletedPaymentStage ? <BanknotesIcon className="size-3.5 stroke-[2.5]" /> : isCurrent ? <Clock className="size-3.5 stroke-[2.5]" /> : isRejected ? <XCircle className="size-4 stroke-[2.5]" /> : <span>{stage.stageOrder || idx + 1}</span>}
               </div>
               {idx < stages.length - 1 && (
                 <div
