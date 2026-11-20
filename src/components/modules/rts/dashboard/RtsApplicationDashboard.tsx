@@ -1072,7 +1072,7 @@ export default function RtsApplicationDashboard({
             : null
         }
         data={drawer?.mode === 'fullDetail' ? drawer.data : null}
-        onClose={() => updateDrawerUrl({ fullDetail: '', doc: '' })}
+        onClose={() => updateDrawerUrl({ fullDetail: '', process: '', doc: '' })}
         onOpenDocument={openDocument}
         onProcess={() => {
           if (drawer?.mode !== 'fullDetail') return;

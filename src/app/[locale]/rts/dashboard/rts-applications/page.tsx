@@ -156,7 +156,7 @@ export default async function RtsApplicationDashboardPage({
     drawerApplicationId && (requestedProcess || requestedViewId)
       ? getRtsApplicationProcessDataAction(drawerApplicationId)
       : Promise.resolve(null),
-    drawerApplicationId && requestedFullDetailId
+    drawerApplicationId && (requestedFullDetailId || requestedProcess)
       ? getRtsApplicationFullDetailDataAction(drawerApplicationId)
       : Promise.resolve(null),
   ]);
@@ -198,6 +198,14 @@ export default async function RtsApplicationDashboardPage({
     }
   }
 
+  const completedApprovedProcess =
+    Boolean(requestedProcess) &&
+    processDrawerData?.details?.applicationStatus?.trim().toLowerCase() === 'approved' &&
+    Boolean(processDrawerData.stages?.approvalStages?.length) &&
+    (processDrawerData.stages?.completedStages ?? 0) >=
+      (processDrawerData.stages?.approvalStages?.length ?? 0) &&
+    !processDrawerData.stages?.approvalStages?.some((stage) => stage.isCurrentStage);
+
   const drawer = requestedDocumentGuid
     ? {
         mode: 'document' as const,
@@ -206,7 +214,13 @@ export default async function RtsApplicationDashboardPage({
           documentName: 'Application document',
         },
       }
-    : requestedProcess &&
+    : completedApprovedProcess && drawerRow && fullDetailDrawerData
+      ? {
+          mode: 'fullDetail' as const,
+          record: drawerRow,
+          data: fullDetailDrawerData,
+        }
+      : requestedProcess &&
         drawerRow &&
         processDrawerData &&
         processDrawerData.verification
