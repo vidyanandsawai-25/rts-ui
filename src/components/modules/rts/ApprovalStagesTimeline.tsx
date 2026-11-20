@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Clock, ClockFading, UserRoundPen, XCircle, Certificate } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Clock, ClockFading, UserRoundPen, XCircle, FileBadge } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Badge, type BadgeVariant } from '@/components/common/Badge';
 import { BanknotesIcon } from '@heroicons/react/24/outline';
+import { getApprovalStageVisualState } from '@/lib/utils/rts/approval-stage-status';
 
 export interface StageItem {
   id: number | string;
@@ -14,6 +15,7 @@ export interface StageItem {
   assignedRole?: string;
   assignedToName?: string;
   status?: string;
+  isCurrentStage?: boolean;
   remark?: string | null;
   userName?: string | null;
   firstName?: string | null;
@@ -23,32 +25,11 @@ export interface StageItem {
 
 interface ApprovalStagesTimelineProps {
   stages: StageItem[];
-  completedCount?: number;
-  currentStageIndex?: number;
   isLoading?: boolean;
 }
 
-type StageVisualState = 'completed' | 'current' | 'rejected' | 'returned' | 'pending';
-
 function getNormalizedStatus(stage: StageItem): string {
-  return stage.status?.trim().toLowerCase() ?? '';
-}
-
-function isTerminalStatus(status: string): boolean {
-  return status.includes('reject') || status.includes('return') || status.includes('revert');
-}
-
-function isCorrectionRequiredStatus(status: string): boolean {
-  return (
-    status.includes('minor correction') ||
-    status.includes('minor change') ||
-    status.includes('correction required') ||
-    status.includes('verification required')
-  );
-}
-
-function isPaymentStatus(status: string): boolean {
-  return status.includes('payment');
+  return stage.status?.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ') ?? '';
 }
 
 function isCompletedPaymentStatus(status: string): boolean {
@@ -57,41 +38,6 @@ function isCompletedPaymentStatus(status: string): boolean {
     status.includes('payment cleared') ||
     status.includes('payment approved')
   );
-}
-
-function getStageVisualState(
-  stage: StageItem,
-  index: number,
-  completedCount: number,
-  activeIndex: number,
-  allCompleted: boolean,
-  terminalStageIndex: number
-): StageVisualState {
-  const status = getNormalizedStatus(stage);
-
-  // The API may retain a terminal result for more than one stage when an
-  // application is returned to the citizen. Always render those recorded
-  // results before applying the workflow-progression fallback below.
-  if (status.includes('reject')) return 'rejected';
-  if (status.includes('return') || status.includes('revert')) return 'returned';
-
-  // A terminal decision stops inferred visual progression for later stages
-  // only when they do not carry their own authoritative status.
-  if (terminalStageIndex >= 0 && index > terminalStageIndex) return 'pending';
-  if (isPaymentStatus(status)) return 'current';
-  if (status.includes('in progress')) return 'current';
-  if (isCorrectionRequiredStatus(status)) {
-    return !allCompleted && index === activeIndex ? 'current' : 'pending';
-  }
-  if (status.includes('pending')) {
-    return !allCompleted && index === activeIndex ? 'current' : 'pending';
-  }
-
-  // API success values include "Document Verified" as well as "Approved".
-  if (status) return 'completed';
-  if (!allCompleted && index === activeIndex) return 'current';
-  if (index < completedCount) return 'completed';
-  return 'pending';
 }
 
 /** Decodes double-encoded UTF-8 stage names returned by older API payloads. */
@@ -138,8 +84,6 @@ function formatStageTime(value: string | null | undefined, locale: string): stri
 
 export function ApprovalStagesTimeline({
   stages,
-  completedCount = 0,
-  currentStageIndex,
   isLoading = false,
 }: ApprovalStagesTimelineProps) {
   const t = useTranslations('rts.applicationDashboard.processDrawer');
@@ -158,29 +102,17 @@ export function ApprovalStagesTimeline({
     );
   }
 
-  const allCompleted = completedCount >= stages.length;
-  const activeIdx = currentStageIndex ?? (allCompleted ? stages.length : completedCount);
-  const terminalStageIndex = stages.findIndex((stage) => isTerminalStatus(getNormalizedStatus(stage)));
-
   return (
     <div className="flex flex-col">
       {stages.map((stage, idx) => {
-        const visualState = getStageVisualState(
-          stage,
-          idx,
-          completedCount,
-          activeIdx,
-          allCompleted,
-          terminalStageIndex
-        );
+        const visualState = getApprovalStageVisualState(stage.status, stage.isCurrentStage);
         const isCompleted = visualState === 'completed';
         const isCurrent = visualState === 'current';
         const isRejected = visualState === 'rejected';
         const isReturned = visualState === 'returned';
         const normalizedStatus = getNormalizedStatus(stage);
-        const isPendingClearance = normalizedStatus.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ') === 'pending clearance';
-        const isPaymentStage = isCurrent && isPaymentStatus(normalizedStatus);
-        const isCompletedPaymentStage = isPaymentStage && isCompletedPaymentStatus(normalizedStatus);
+        const isPendingClearance = normalizedStatus === 'pending clearance';
+        const isCompletedPaymentStage = isCompleted && isCompletedPaymentStatus(normalizedStatus);
         const stageKey = String(stage.id || idx);
         const isExpanded = Boolean(expandedStages[stageKey]);
         const displayName = cleanStageName(stage.stageName);
@@ -194,9 +126,12 @@ export function ApprovalStagesTimeline({
           .join(' ') || stage.assignedToName?.trim() || '';
         const hasOfficerDetails = Boolean(officerRole || officerName);
 
-        let statusText = stage.status || 'Pending';
+        let statusText = stage.status || t('pending');
         let badgeVariant: BadgeVariant = 'secondary';
-        if (isPendingClearance) {
+        if (isCurrent) {
+          statusText = stage.status?.trim() || t('inProgress');
+          badgeVariant = 'warning';
+        } else if (isPendingClearance) {
           statusText = stage.status || 'Pending Clearance';
           badgeVariant = 'warning';
         } else if (isRejected) {
@@ -206,19 +141,7 @@ export function ApprovalStagesTimeline({
           statusText = stage.status || 'Returned';
           badgeVariant = 'warning';
         } else if (isCompleted) {
-          statusText = 'Passed';
           badgeVariant = 'success';
-        } else if (isCompletedPaymentStage) {
-          // The workflow remains at its post-approval payment checkpoint, but the
-          // API confirms its payment action has completed. Preserve the checkpoint
-          // card styling while presenting the authoritative payment result.
-          statusText = stage.status || 'Payment Done';
-          badgeVariant = 'success';
-        } else if (isCurrent) {
-          statusText = 'In Progress';
-          badgeVariant = 'warning';
-        } else if (visualState === 'pending') {
-          statusText = 'Pending';
         }
 
         return (
@@ -226,22 +149,20 @@ export function ApprovalStagesTimeline({
             <div className="flex w-6 shrink-0 flex-col items-center">
               <div
                 className={`z-10 mt-2 flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-all ${
-                  isPendingClearance
+                  isCurrent
+                    ? 'animate-pulse bg-amber-500 text-white shadow-md ring-4 ring-amber-100'
+                    : isPendingClearance
                     ? 'bg-amber-500 text-white shadow-sm ring-2 ring-amber-100'
                     : isCompleted
                     ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
-                    : isCompletedPaymentStage
-                      ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
-                    : isCurrent
-                      ? 'animate-pulse bg-amber-500 text-white shadow-md ring-4 ring-amber-100'
-                      : isRejected
+                    : isRejected
                         ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-100'
                         : isReturned
                           ? 'bg-orange-500 text-white shadow-sm ring-2 ring-orange-100'
                           : 'border border-slate-200 bg-slate-100 text-slate-400'
                 }`}
               >
-                {isPendingClearance ? <ClockFading className="size-3.5 stroke-[2.5]" /> : isCompletedCertificateStage ? <Certificate className="size-3.5 stroke-[2.5]" /> : isCompleted ? <CheckCircle2 className="size-4 stroke-[2.5]" /> : isCompletedPaymentStage ? <BanknotesIcon className="size-3.5 stroke-[2.5]" /> : isCurrent ? <Clock className="size-3.5 stroke-[2.5]" /> : isRejected ? <XCircle className="size-4 stroke-[2.5]" /> : <span>{stage.stageOrder || idx + 1}</span>}
+                {isPendingClearance ? <ClockFading className="size-3.5 stroke-[2.5]" /> : isCurrent ? <Clock className="size-3.5 stroke-[2.5]" /> : isCompletedCertificateStage ? <FileBadge className="size-3.5 stroke-[2.5]" /> : isCompletedPaymentStage ? <BanknotesIcon className="size-3.5 stroke-[2.5]" /> : isCompleted ? <CheckCircle2 className="size-4 stroke-[2.5]" /> : isRejected ? <XCircle className="size-4 stroke-[2.5]" /> : <span>{stage.stageOrder || idx + 1}</span>}
               </div>
               {idx < stages.length - 1 && (
                 <div
@@ -261,12 +182,8 @@ export function ApprovalStagesTimeline({
 
             <div
               className={`${idx < stages.length - 1 ? 'mb-2' : ''} flex-1 rounded-xl border text-xs transition-all ${
-                isPendingClearance
+                isCurrent || isPendingClearance
                   ? 'border-amber-300 bg-amber-50/40 shadow-sm'
-                  : isCurrent
-                  ? isPaymentStage
-                    ? 'border-lime-300 bg-lime-50/60 shadow-sm'
-                    : 'border-amber-300 bg-amber-50/40 shadow-sm'
                   : isRejected
                     ? 'border-rose-200 bg-rose-50/60 shadow-sm'
                     : isReturned

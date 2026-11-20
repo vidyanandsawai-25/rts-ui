@@ -347,6 +347,7 @@ function ApplicationDrawerContent({ record, data, onOpenApplication, onOpenDocum
                 stageName: stg.stageName,
                 stageOrder: stg.stageOrder,
                 status: stg.status,
+                isCurrentStage: stg.isCurrentStage,
                 remark: stg.remark || undefined,
                 userName: stg.userName || undefined,
                 firstName: stg.firstName || undefined,
@@ -354,11 +355,6 @@ function ApplicationDrawerContent({ record, data, onOpenApplication, onOpenDocum
                 createdDate: stg.createdDate || undefined,
                 assignedToName: stg.assignedToName || undefined,
               }))}
-              completedCount={stages.completedStages || 0}
-              currentStageIndex={(() => {
-                const index = stages.approvalStages.findIndex((stage) => stage.isCurrentStage);
-                return index >= 0 ? index : undefined;
-              })()}
             />
           ) : (
             <div className="py-6 text-center text-xs font-medium text-slate-400">

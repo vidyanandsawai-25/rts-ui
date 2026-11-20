@@ -154,7 +154,7 @@ export default function RtsCitizenViewDetailsDrawer({
     if (!applicationNumber) return;
     const appId = parseInt(applicationNumber.replace(/\D/g, ""), 10);
     if (!appId) {
-      toast.error(language === "mr" ? "अवैध अर्ज क्रमांक." : "Invalid application number.");
+      toast.error(t("invalidApplicationNumber"));
       return;
     }
     setIsReceiptLoading(true);
@@ -167,10 +167,10 @@ export default function RtsCitizenViewDetailsDrawer({
           setReceiptModalData(res.data);
         }
       } else {
-        toast.error(language === "mr" ? "या अर्जाची पावती उपलब्ध नाही किंवा शुल्क अद्याप प्रलंबित आहे." : "Receipt not found for this application.");
+        toast.error(t("receiptNotFound"));
       }
     } catch {
-      toast.error(language === "mr" ? "पावती मिळवताना त्रुटी आली." : "Error retrieving receipt.");
+      toast.error(t("receiptRetrievalError"));
     } finally {
       setIsReceiptLoading(false);
     }
@@ -287,8 +287,8 @@ export default function RtsCitizenViewDetailsDrawer({
   if (!application) return null;
 
   const resolvedPaymentStatus = paymentStatus?.applicationNo.trim().toLowerCase() === applicationNumber?.trim().toLowerCase()
-      ? paymentStatus
-      : paymentStatusData ?? null;
+    ? paymentStatus
+    : paymentStatusData ?? null;
   const isLoadingDetails = detailData ? false : loading;
   const canOpenPayment =
     isPaymentAfterApproval === false ||
@@ -563,14 +563,10 @@ export default function RtsCitizenViewDetailsDrawer({
                   </div>
                   <div>
                     <p className="text-xs font-extrabold text-emerald-900">
-                      {language === "mr"
-                        ? "आपला अर्ज यशस्वीरीत्या मंजूर करण्यात आला आहे!"
-                        : "Your application has been approved successfully!"}
+                      {t("applicationApprovedSuccessfully")}
                     </p>
                     <p className="text-[11px] font-medium text-emerald-700">
-                      {language === "mr"
-                        ? "सदर सेवेसाठी स्वतंत्र प्रमाणपत्र आवश्यक नाही."
-                        : "No separate certificate is required for this service."}
+                      {t("noSeparateCertificateRequired")}
                     </p>
                   </div>
                 </div>
@@ -629,14 +625,10 @@ export default function RtsCitizenViewDetailsDrawer({
                     </div>
                     <div>
                       <p className="text-xs font-extrabold text-emerald-900">
-                        {language === "mr"
-                          ? "आपला अर्ज मंजूर झाला असून अधिकृत प्रमाणपत्र तयार आहे!"
-                          : "Your application has been approved and official certificate is issued!"}
+                        {t("officialCertificateIssued")}
                       </p>
                       <p className="text-[11px] font-medium text-emerald-700">
-                        {language === "mr"
-                          ? "खालील बटणावर क्लिक करून अधिकृत प्रमाणपत्र पहा व डाउनलोड करा."
-                          : "Click below to view and download your official certificate."}
+                        {t("viewAndDownloadCertificateDescription")}
                       </p>
                     </div>
                   </div>
@@ -648,7 +640,7 @@ export default function RtsCitizenViewDetailsDrawer({
                     onClick={() => setIsPrintCertModalOpen(true)}
                     className="rounded-xl text-xs font-bold bg-[#4b70a6] hover:bg-[#3d5a8a] text-white shrink-0 px-4 py-2 shadow-sm"
                   >
-                    {language === "mr" ? "प्रमाणपत्र पहा व प्रिंट करा" : "View & Print Certificate"}
+                    {t("viewAndPrintCertificate")}
                   </Button>
                 </div>
               </section>
@@ -663,14 +655,10 @@ export default function RtsCitizenViewDetailsDrawer({
                     </div>
                     <div>
                       <p className="text-xs font-extrabold text-emerald-900">
-                        {language === "mr"
-                          ? "आपला अर्ज मंजूर करण्यात आला आहे!"
-                          : "Your application has been approved!"}
+                        {t("applicationApprovedMessage")}
                       </p>
                       <p className="text-[11px] font-medium text-emerald-700">
-                        {language === "mr"
-                          ? "सदर सेवेसाठी विभागीय मूळ अधिकृत प्रमाणपत्र दिले जाईल."
-                          : "Departmental physical certificate is applicable for this service."}
+                        {t("physicalCertificateApplicable")}
                       </p>
                     </div>
                   </div>
@@ -682,18 +670,46 @@ export default function RtsCitizenViewDetailsDrawer({
                     onClick={() => setIsPrintCertModalOpen(true)}
                     className="rounded-xl text-xs font-bold bg-[#4b70a6] hover:bg-[#3d5a8a] text-white shrink-0 px-3.5 py-1.5 shadow-sm"
                   >
-                    {language === "mr" ? "प्रमाणपत्र प्रत पहा" : "View Certificate Copy"}
+                    {t("viewCertificateCopy")}
                   </Button>
                 </div>
 
                 <div className="pt-2 border-t border-emerald-200/70 flex items-start gap-1.5 text-[11px] font-bold text-amber-900 bg-amber-50/90 rounded-lg p-2">
-                  <span className="text-amber-600">⚠️</span>
+                  <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-amber-600" />
                   <span>
-                    {language === "mr"
-                      ? "महत्त्वाची सूचना: सदर मूळ अधिकृत प्रमाणपत्र अर्जदाराने संबंधित विभागामधून जमा (collect) करून घ्यावे."
-                      : "Important Notice: Please collect the original official physical certificate from the respective department."}
+                    {t("collectPhysicalCertificateNotice")}
                   </span>
                 </div>
+              </section>
+            )}
+
+            {Boolean(resolvedDetail && resolvedDetail.approvalStages && resolvedDetail.approvalStages.length > 0) && (
+              <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4.5 shadow-sm">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <h4 className="flex items-center gap-2 text-xs font-bold uppercase text-slate-800">
+                    <GitCommit className="h-4 w-4 text-blue-600" />
+                    {t("approvalWorkflow")}
+                  </h4>
+                  <span className="rounded-full border border-blue-100 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600">
+                    {t("stages", { count: numberFormatter.format(resolvedDetail?.approvalStages?.length ?? 0) })}
+                  </span>
+                </div>
+                <ApprovalStagesTimeline
+                  stages={(resolvedDetail!.approvalStages ?? []).map((stage) => ({
+                    id: stage.approvalFlowStageId,
+                    stageName: stage.stageName,
+                    stageOrder: stage.stageOrder,
+                    status: stage.status,
+                    isCurrentStage: stage.isCurrentStage,
+                    remark: stage.remark || undefined,
+                    userName: stage.userName || undefined,
+                    firstName: stage.firstName || undefined,
+                    lastName: stage.lastName || undefined,
+                    createdDate: stage.createdDate || undefined,
+                    assignedRole: stage.assignedToRole || undefined,
+                    assignedToName: stage.assignedToName || undefined,
+                  }))}
+                />
               </section>
             )}
 
@@ -739,39 +755,7 @@ export default function RtsCitizenViewDetailsDrawer({
               </section>
             )}
 
-            {Boolean(resolvedDetail && resolvedDetail.approvalStages && resolvedDetail.approvalStages.length > 0) && (
-              <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4.5 shadow-sm">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <h4 className="flex items-center gap-2 text-xs font-bold uppercase text-slate-800">
-                    <GitCommit className="h-4 w-4 text-blue-600" />
-                    {t("approvalWorkflow")}
-                  </h4>
-                  <span className="rounded-full border border-blue-100 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600">
-                    {t("stages", { count: numberFormatter.format(resolvedDetail?.approvalStages?.length ?? 0) })}
-                  </span>
-                </div>
-                <ApprovalStagesTimeline
-                  stages={(resolvedDetail!.approvalStages ?? []).map((stage) => ({
-                    id: stage.approvalFlowStageId,
-                    stageName: stage.stageName,
-                    stageOrder: stage.stageOrder,
-                    status: stage.status,
-                    remark: stage.remark || undefined,
-                    userName: stage.userName || undefined,
-                    firstName: stage.firstName || undefined,
-                    lastName: stage.lastName || undefined,
-                    createdDate: stage.createdDate || undefined,
-                    assignedRole: stage.assignedToRole || undefined,
-                    assignedToName: stage.assignedToName || undefined,
-                  }))}
-                  completedCount={resolvedDetail!.completedStages || 0}
-                  currentStageIndex={(() => {
-                    const index = (resolvedDetail!.approvalStages ?? []).findIndex((stage) => stage.isCurrentStage);
-                    return index >= 0 ? index : undefined;
-                  })()}
-                />
-              </section>
-            )}
+
           </div>
         )}
       </Drawer>

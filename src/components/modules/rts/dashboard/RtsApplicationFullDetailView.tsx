@@ -167,7 +167,6 @@ export default function RtsApplicationFullDetailView({
   const activeDocumentGoogleMapsUrl = activeDocument?.locationMetadata?.googleMapsUrl ?? null;
   const stages = data?.stages ?? null;
   const payment = data?.payment ?? null;
-  const currentStageIndex = stages?.approvalStages.findIndex((stage) => stage.isCurrentStage) ?? -1;
   const isFreeService = Boolean(payment && (!payment.isFeeRequired || payment.requiredFee <= 0));
   const normalizedPaymentStatus = payment?.paymentStatus?.trim().toLowerCase();
   const isPaymentSuccessful = Boolean(
@@ -456,14 +455,13 @@ export default function RtsApplicationFullDetailView({
                             stageName: stage.stageName,
                             stageOrder: stage.stageOrder,
                             status: stage.status,
+                            isCurrentStage: stage.isCurrentStage,
                             remark: stage.remark,
                             userName: stage.userName,
                             firstName: stage.firstName,
                             lastName: stage.lastName,
                             createdDate: stage.createdDate,
                           }))}
-                          completedCount={stages.completedStages}
-                          currentStageIndex={currentStageIndex >= 0 ? currentStageIndex : undefined}
                         />
                       )}
                     </section>

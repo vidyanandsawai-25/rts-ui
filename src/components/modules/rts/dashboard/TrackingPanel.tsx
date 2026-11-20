@@ -171,7 +171,7 @@ export function TrackingPanel() {
           {Boolean(detail.approvalStages && detail.approvalStages.length > 0) && (
             <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4.5 shadow-sm">
               <h4 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-xs font-bold uppercase text-slate-800"><GitCommit className="h-4 w-4 text-blue-600" />Approval Workflow Timeline</h4>
-              <ApprovalStagesTimeline stages={(detail.approvalStages ?? []).map((stage) => ({ id: stage.approvalFlowStageId, stageName: stage.stageName, stageOrder: stage.stageOrder, status: stage.status, remark: stage.remark || undefined, userName: stage.userName || undefined, firstName: stage.firstName || undefined, lastName: stage.lastName || undefined, createdDate: stage.createdDate || undefined }))} completedCount={detail.completedStages || 0} currentStageIndex={(detail.approvalStages ?? []).findIndex((stage) => stage.isCurrentStage)} />
+              <ApprovalStagesTimeline stages={(detail.approvalStages ?? []).map((stage) => ({ id: stage.approvalFlowStageId, stageName: stage.stageName, stageOrder: stage.stageOrder, status: stage.status, isCurrentStage: stage.isCurrentStage, remark: stage.remark || undefined, userName: stage.userName || undefined, firstName: stage.firstName || undefined, lastName: stage.lastName || undefined, createdDate: stage.createdDate || undefined }))} />
             </section>
           )}
         </div>
