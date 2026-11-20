@@ -11,6 +11,7 @@ import {
 import { getRtsServiceById } from '@/lib/api/rts/rtsservices.service';
 import { evaluateRtsFee } from '@/lib/api/rts/rtsRulemater.service';
 import { buildRtsApplicationPayload } from '@/lib/utils/rts/rts-application-payload';
+import { formatRtsDocumentType } from '@/lib/utils/rts/document-type';
 import type {
   CreateRtsApplicationPayload,
   CreateRtsApplicationResponse,
@@ -168,7 +169,7 @@ export async function submitRtsApplicationAction(
     try {
       uploadResult = await uploadRtsDocument({
         file,
-        documentType: fileField.fieldLabel || fileField.fieldName,
+        documentType: formatRtsDocumentType(fileField.fieldLabel, fileField.fieldName, fileField.fieldDefinitionId),
         isPrimaryDocument: true,
       });
     } catch (error) {

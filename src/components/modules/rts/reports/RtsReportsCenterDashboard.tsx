@@ -91,6 +91,7 @@ function ReportDateFilter({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const selected = value ? new Date(`${value}T00:00:00`) : undefined;
+  const displayedDate = value ? value.split('-').reverse().join('-') : 'DD-MM-YYYY';
 
   return (
     <div className="relative">
@@ -105,7 +106,7 @@ function ReportDateFilter({
           onClick={() => setIsOpen((current) => !current)}
           aria-expanded={isOpen}
         >
-          {value || 'YYYY-MM-DD'}
+          {displayedDate}
         </Button>
         {value && (
           <Button
