@@ -18,7 +18,6 @@ import {
   SlidersHorizontal,
   ChevronDown,
   ArrowUpDown,
-  CreditCard,
   ExternalLink,
   Scale,
   CalendarDays,
@@ -29,7 +28,6 @@ import { FirstPageButton, LastPageButton, NextPageButton, PageNumberButton, Prev
 import RtsExportDropdown from '@/components/modules/rts/reports/RtsExportDropdown';
 import {
   exportRtsApplications,
-  exportRtsPaymentSettlement,
   exportRtsCollections,
   exportRtsSlaCompliance,
   exportRtsDepartmentSummary,
@@ -51,7 +49,7 @@ import type { RTSAppealDashboardDetailsDto } from '@/types/rts/appeal.types';
 import { resolveSlaTimelineState } from '@/lib/utils/rts/application-grid';
 import { getRtsApplicationStatusBadgeProps } from '@/lib/utils/rts/application-status-badge';
 
-export type ReportDomain = RtsReportsQuery['domain'];
+export type ReportDomain = Exclude<RtsReportsQuery['domain'], 'SETTLEMENT'>;
 
 interface ColumnDef {
   key: string;
@@ -155,7 +153,7 @@ export default function RtsReportsCenterDashboard({
   const numLocale = isMr ? 'mr-IN' : 'en-IN';
 
   // 1. Report Domain Selection
-  const [activeDomain, setActiveDomain] = useState<ReportDomain>(initialQuery.domain);
+  const [activeDomain, setActiveDomain] = useState<ReportDomain>(initialQuery.domain === 'SETTLEMENT' ? 'COLLECTIONS' : initialQuery.domain);
 
   // 2. Filter Bar State
   const [showFilters, setShowFilters] = useState<boolean>(true);
@@ -192,7 +190,7 @@ export default function RtsReportsCenterDashboard({
 
   useEffect(() => {
     routeQueryRef.current = initialQuery;
-    setActiveDomain(initialQuery.domain);
+    setActiveDomain(initialQuery.domain === 'SETTLEMENT' ? 'COLLECTIONS' : initialQuery.domain);
     setSelectedDeptId(String(initialQuery.departmentId ?? 'ALL'));
     setSelectedServiceId(String(initialQuery.serviceId ?? 'ALL'));
     setSelectedStatus(initialQuery.status ?? 'ALL');
@@ -286,21 +284,6 @@ export default function RtsReportsCenterDashboard({
         { key: 'assignedTo', label: t('columns.assignedTo'), defaultVisible: true, align: 'left' },
         { key: 'remarks', label: t('columns.remarks'), defaultVisible: true, align: 'left' },
       ],
-      SETTLEMENT: [
-        { key: 'transactionId', label: t('columns.srNo'), defaultVisible: true, align: 'center' },
-        { key: 'applicationNo', label: t('columns.applicationNo'), defaultVisible: true, align: 'left' },
-        { key: 'receiptNo', label: t('columns.receiptNo'), defaultVisible: true, align: 'center' },
-        { key: 'citizenName', label: t('columns.citizenName'), defaultVisible: true, align: 'left' },
-        { key: 'serviceName', label: t('columns.serviceName'), defaultVisible: true, align: 'left' },
-        { key: 'paymentMode', label: t('columns.paymentMode'), defaultVisible: true, align: 'center' },
-        { key: 'totalAmount', label: t('columns.totalAmount'), defaultVisible: true, align: 'right', isNumeric: true },
-        { key: 'instrumentNo', label: t('columns.instrumentNo'), defaultVisible: true, align: 'center' },
-        { key: 'instrumentDate', label: t('columns.instrumentDate'), defaultVisible: true, align: 'center' },
-        { key: 'bankName', label: t('columns.bankName'), defaultVisible: true, align: 'left' },
-        { key: 'clearanceDate', label: t('columns.clearanceDate'), defaultVisible: true, align: 'center' },
-        { key: 'approvalStatus', label: t('columns.approvalStatus'), defaultVisible: true, align: 'center' },
-        { key: 'remarks', label: t('columns.remarks'), defaultVisible: false, align: 'left' },
-      ],
       DEPARTMENT_SUMMARY: [
         { key: 'srNo', label: t('columns.srNo'), defaultVisible: true, align: 'center' },
         { key: 'departmentName', label: t('columns.departmentName'), defaultVisible: true, align: 'left' },
@@ -337,7 +320,6 @@ export default function RtsReportsCenterDashboard({
     APPLICATIONS: domainColumnsMap.APPLICATIONS.filter((c) => c.defaultVisible).map((c) => c.key),
     SLA_COMPLIANCE: domainColumnsMap.SLA_COMPLIANCE.filter((c) => c.defaultVisible).map((c) => c.key),
     APPEALS: domainColumnsMap.APPEALS.filter((c) => c.defaultVisible).map((c) => c.key),
-    SETTLEMENT: domainColumnsMap.SETTLEMENT.filter((c) => c.defaultVisible).map((c) => c.key),
     DEPARTMENT_SUMMARY: domainColumnsMap.DEPARTMENT_SUMMARY.filter((c) => c.defaultVisible).map((c) => c.key),
   });
 
@@ -555,26 +537,6 @@ export default function RtsReportsCenterDashboard({
           visibleColumnKeys: userVisibleKeys,
         });
         toast.success(`Exported (${exportData.length} records)`);
-      } else if (activeDomain === 'SETTLEMENT') {
-        let exportData = collectionItems;
-        if (scope === 'all' && totalCount > collectionItems.length) {
-          toast.info(t('export.downloading'));
-          exportData = await getAllCollectionsForExportAction({
-            departmentId: selectedDeptId !== 'ALL' ? Number(selectedDeptId) : undefined,
-            serviceId: selectedServiceId !== 'ALL' ? Number(selectedServiceId) : undefined,
-            paymentMode: selectedMode !== 'ALL' ? selectedMode : undefined,
-            statusCode: selectedStatus !== 'ALL' ? selectedStatus : undefined,
-            fromDate: fromDate || undefined,
-            toDate: toDate || undefined,
-            searchText: searchText.trim() || undefined,
-          });
-        }
-        exportRtsPaymentSettlement(exportData, {
-          format,
-          appliedFilters,
-          visibleColumnKeys: userVisibleKeys,
-        });
-        toast.success(`Exported (${exportData.length} records)`);
       } else if (activeDomain === 'DEPARTMENT_SUMMARY') {
         exportRtsDepartmentSummary(summaryItems, {
           format,
@@ -736,7 +698,7 @@ export default function RtsReportsCenterDashboard({
   );
 
   const reportTableRows = useMemo<ReportTableRow[]>(() => {
-    if (activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT') {
+    if (activeDomain === 'COLLECTIONS') {
       return collectionItems as unknown as ReportTableRow[];
     }
     if (activeDomain === 'APPEALS') return appealItems as unknown as ReportTableRow[];
@@ -766,7 +728,7 @@ export default function RtsReportsCenterDashboard({
         headerClassName: '!text-white',
         cellClassName: 'text-xs',
         render: (_value, rawRow, index) => {
-          if (activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT') {
+          if (activeDomain === 'COLLECTIONS') {
             const row = rawRow as unknown as PendingClearanceItem;
             switch (column.key) {
               case 'srNo':
@@ -937,7 +899,7 @@ export default function RtsReportsCenterDashboard({
           <RtsExportDropdown
             onExport={handleExport}
             currentPageCount={
-              activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT'
+              activeDomain === 'COLLECTIONS'
                 ? collectionItems.length
                 : activeDomain === 'DEPARTMENT_SUMMARY'
                   ? summaryItems.length
@@ -990,14 +952,6 @@ export default function RtsReportsCenterDashboard({
               icon: Clock,
               color: 'text-amber-700 bg-amber-50 border-amber-200',
               activeClass: '!border-amber-600 !bg-white !ring-2 !ring-amber-500/20 !text-amber-900',
-            },
-            {
-              id: 'SETTLEMENT' as ReportDomain,
-              label: t('tabs.settlement'),
-              sub: t('tabs.settlementSub'),
-              icon: CreditCard,
-              color: 'text-indigo-700 bg-indigo-50 border-indigo-200',
-              activeClass: '!border-indigo-600 !bg-white !ring-2 !ring-indigo-500/20 !text-indigo-900',
             },
             {
               id: 'DEPARTMENT_SUMMARY' as ReportDomain,
@@ -1291,7 +1245,7 @@ export default function RtsReportsCenterDashboard({
                 className="mt-1"
                 options={[
                   { value: 'ALL', label: t('filters.allStatuses') },
-                  ...(activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT'
+                  ...(activeDomain === 'COLLECTIONS'
                     ? (lookups.paymentStatuses || []).map((status) => ({
                         value: status.statusCode,
                         label: isMr && status.statusNameMr
@@ -1309,7 +1263,7 @@ export default function RtsReportsCenterDashboard({
             </div>
 
             {/* 4. Payment Mode OR SLA Status */}
-            {activeDomain === 'COLLECTIONS' || activeDomain === 'SETTLEMENT' ? (
+            {activeDomain === 'COLLECTIONS' ? (
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   {t('filters.paymentMode')}
@@ -1440,7 +1394,7 @@ export default function RtsReportsCenterDashboard({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/50 px-4 py-3">
           <div className="flex items-center gap-2">
             <span className="text-xs font-extrabold text-slate-800">
-              {t('table.livePreview')} {domainColumnsMap[activeDomain] ? t(`tabs.${activeDomain === 'COLLECTIONS' ? 'collections' : activeDomain === 'APPLICATIONS' ? 'applications' : activeDomain === 'SLA_COMPLIANCE' ? 'sla' : activeDomain === 'SETTLEMENT' ? 'settlement' : activeDomain === 'APPEALS' ? 'appeals' : 'departmentSummary'}`) : ''}
+              {t('table.livePreview')} {domainColumnsMap[activeDomain] ? t(`tabs.${activeDomain === 'COLLECTIONS' ? 'collections' : activeDomain === 'APPLICATIONS' ? 'applications' : activeDomain === 'SLA_COMPLIANCE' ? 'sla' : activeDomain === 'APPEALS' ? 'appeals' : 'departmentSummary'}`) : ''}
             </span>
             <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-mono font-bold text-slate-700">
               {t('table.recordsCount', { count: (totalCount ?? 0).toLocaleString(numLocale) })}

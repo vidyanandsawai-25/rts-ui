@@ -21,7 +21,6 @@ const REPORT_DOMAINS: readonly RtsReportDomain[] = [
   'APPLICATIONS',
   'SLA_COMPLIANCE',
   'APPEALS',
-  'SETTLEMENT',
   'DEPARTMENT_SUMMARY',
 ];
 
