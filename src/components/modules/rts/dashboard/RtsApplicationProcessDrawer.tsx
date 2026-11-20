@@ -400,7 +400,12 @@ export default function RtsApplicationProcessDrawer({
     verification?.canPay === true || verification?.canIssueCertificate === true;
   const showRemarks = hasOfficerAccess &&
     (hasRemarkAction || (!isPaymentOrCertificateStage && isEditing && verification?.canEdit === true));
-  const remarksDisabled = isSubmittingDecision || isPaymentOrCertificateStage;
+  // A free service can expose CanPay as a workflow capability even though no
+  // payment is required. Do not lock the required decision remark when this
+  // stage also allows a verification or approval action.
+  const remarksDisabled =
+    isSubmittingDecision ||
+    (isPaymentOrCertificateStage && !(isFreeService && hasRemarkAction));
 
   const predefinedRemarkOptions = [
     ...(verification?.canVerifyDocument
@@ -1200,19 +1205,13 @@ export default function RtsApplicationProcessDrawer({
                             stageName: stage.stageName,
                             stageOrder: stage.stageOrder,
                             status: stage.status,
+                            isCurrentStage: stage.isCurrentStage,
                             remark: stage.remark,
                             userName: stage.userName,
                             firstName: stage.firstName,
                             lastName: stage.lastName,
                             createdDate: stage.createdDate,
                           }))}
-                          completedCount={stages.completedStages}
-                          currentStageIndex={(() => {
-                            const index = stages.approvalStages.findIndex(
-                              (stage) => stage.isCurrentStage
-                            );
-                            return index >= 0 ? index : undefined;
-                          })()}
                         />
                       )}
                     </section>
