@@ -12,7 +12,6 @@ import {
   Download,
   Upload,
   RefreshCw,
-  Clock,
   Clock3,
   Eye,
   Check,
@@ -44,7 +43,7 @@ import {
   Tab,
   MasterTable,
 } from '@/components/common';
-import type { BadgeVariant, Column } from '@/components/common';
+import type { Column } from '@/components/common';
 import { useConfirm } from '@/components/common/ConfirmProvider';
 import { PaymentReceiptModal } from '@/components/modules/rts/citizen/PaymentReceiptModal';
 import {
@@ -74,6 +73,8 @@ import {
   type ReportExportFormat,
 } from '@/lib/utils/rts/report-engine/rtsDomainReports';
 import { resolveIcon } from '@/lib/utils/icon-mapping';
+import { getPaymentModeBadgeDetails } from '@/lib/utils/rts/payment-mode-badge';
+import { getPaymentStatusBadgeDetails } from '@/lib/utils/rts/payment-status-badge';
 
 interface RtsPaymentSettlementDashboardProps {
   locale: string;
@@ -1055,36 +1056,17 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       headerClassName: '!min-w-[140px] !text-white',
       cellClassName: '!min-w-[140px] !whitespace-nowrap !px-4 !py-3.5',
       render: (_, item) => {
-        const normalizedMode = item.paymentMode?.trim().toUpperCase() || '';
-        const configuredMode = paymentModes.find((mode) =>
-          [mode.modeCode, mode.modeNameEn, mode.modeNameMr]
-            .some((value) => value.trim().toUpperCase() === normalizedMode)
-        );
-        const displayMode = configuredMode
-          ? (isMr ? configuredMode.modeNameMr || configuredMode.modeNameEn : configuredMode.modeNameEn)
-          : item.paymentMode || '-';
-        const modeCode = configuredMode?.modeCode.toUpperCase() || normalizedMode;
-        const isCheque = modeCode === 'CHEQUE';
-        const isDraft = modeCode === 'DD' || modeCode === 'DEMAND_DRAFT';
-        const isOnline = ['ONLINE', 'UPI', 'NETBANKING', 'CREDIT_CARD', 'DEBIT_CARD', 'WALLET'].includes(modeCode);
-        const PaymentModeIcon = resolveIcon(configuredMode?.iconName, displayMode);
+        const paymentMode = getPaymentModeBadgeDetails(item.paymentMode, paymentModes, isMr);
+        const PaymentModeIcon = resolveIcon(paymentMode.iconName ?? undefined, paymentMode.label);
 
         return (
           <Badge
             size="md"
             icon={PaymentModeIcon}
-            variant={isCheque ? 'warning' : isDraft ? 'info' : isOnline ? 'default' : 'success'}
-            className={
-              isCheque
-                ? 'rounded-md !w-max !max-w-none !whitespace-nowrap border-amber-200 bg-amber-50 text-amber-700'
-                : isDraft
-                  ? 'rounded-md !w-max !max-w-none !whitespace-nowrap border-purple-200 bg-purple-50 text-purple-700'
-                  : isOnline
-                    ? 'rounded-md !w-max !max-w-none !whitespace-nowrap border-blue-200 bg-blue-50 text-blue-700'
-                    : 'rounded-md !w-max !max-w-none !whitespace-nowrap border-emerald-200 bg-emerald-50 text-emerald-700'
-            }
+            variant={paymentMode.variant}
+            className={`rounded-md !w-max !max-w-none !whitespace-nowrap ${paymentMode.className}`}
           >
-            {displayMode}
+            {paymentMode.label}
           </Badge>
         );
       },
@@ -1124,45 +1106,22 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       headerClassName: '!min-w-[140px] !text-white',
       cellClassName: '!min-w-[140px] !whitespace-nowrap !px-4 !py-3.5',
       render: (_, item) => {
-        const status = item.paymentStatus?.toUpperCase();
-        const effectiveStatus = item.isReceiptCancelled ? 'CANCELLED' : status;
-        const configuredStatus = paymentStatuses.find(
-          (paymentStatus) => paymentStatus.statusCode.trim().toUpperCase() === effectiveStatus
+        const paymentStatus = getPaymentStatusBadgeDetails(
+          item.paymentStatus,
+          paymentStatuses,
+          item.isReceiptCancelled,
+          isMr,
+          item.statusBadgeColor,
         );
-        const defaultLabel = effectiveStatus === 'SUCCESS'
-          ? t('paymentSettlement.status.cleared')
-          : effectiveStatus === 'BOUNCED'
-            ? t('paymentSettlement.status.bounced')
-            : effectiveStatus === 'CANCELLED'
-              ? t('paymentSettlement.status.cancelled')
-              : effectiveStatus === 'INITIATED'
-                ? t('paymentSettlement.status.initiated')
-                : t('paymentSettlement.status.pending');
-        const statusLabel = configuredStatus
-          ? (isMr && configuredStatus.statusNameMr ? configuredStatus.statusNameMr : configuredStatus.statusNameEn)
-          : defaultLabel;
-        const serverColor = item.statusBadgeColor || configuredStatus?.badgeColor || '';
-        const statusVisual: { variant: BadgeVariant; icon: typeof Clock; className: string } =
-          serverColor.includes('emerald') || effectiveStatus === 'SUCCESS'
-            ? { variant: 'success', icon: CheckCircle2, className: 'border-emerald-200 bg-emerald-50 text-emerald-700' }
-            : serverColor.includes('rose') || effectiveStatus === 'BOUNCED'
-              ? { variant: 'destructive', icon: XCircle, className: 'border-rose-200 bg-rose-50 text-rose-700' }
-              : serverColor.includes('blue')
-                ? { variant: 'info', icon: Clock, className: 'border-blue-200 bg-blue-50 text-blue-700' }
-                : serverColor.includes('purple') || serverColor.includes('violet')
-                  ? { variant: 'secondary', icon: Clock, className: 'border-violet-200 bg-violet-50 text-violet-700' }
-                  : effectiveStatus === 'CANCELLED'
-                    ? { variant: 'destructive', icon: Ban, className: 'border-rose-300 bg-rose-50 text-rose-800' }
-                    : { variant: 'warning', icon: Clock, className: 'border-amber-200 bg-amber-50 text-amber-700' };
 
         return (
           <Badge
-            variant={statusVisual.variant}
+            variant={paymentStatus.variant}
             size="md"
-            icon={statusVisual.icon}
-            className={`rounded-md !w-max !max-w-none !whitespace-nowrap font-black ${statusVisual.className}`}
+            icon={paymentStatus.icon}
+            className={`rounded-md !w-max !max-w-none !whitespace-nowrap font-black ${paymentStatus.className}`}
           >
-            {statusLabel}
+            {paymentStatus.label}
           </Badge>
         );
       },

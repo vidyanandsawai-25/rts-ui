@@ -468,7 +468,7 @@ export function exportRtsCollections(
       formatter: (val) => Number(val ?? 0),
     },
     {
-      header: 'Bank / Gateway',
+      header: 'Bank / Gateway / Counter',
       key: 'bankName',
       width: 22,
       align: 'left',

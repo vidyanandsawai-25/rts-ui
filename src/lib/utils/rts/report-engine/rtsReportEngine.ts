@@ -75,6 +75,53 @@ function formatValue<T>(
   return String(val);
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>'"]/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    "'": '&#39;',
+    '"': '&quot;',
+  })[character] || character);
+}
+
+function getPaymentModePrintIcon(mode: string): string {
+  const normalized = mode.toUpperCase();
+  const svgStart = '<svg class="payment-mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  const svgEnd = '</svg>';
+
+  if (normalized.includes('UPI') || normalized.includes('QR')) {
+    return `${svgStart}<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M17 20h3"/>${svgEnd}`;
+  }
+  if (normalized.includes('BANK')) {
+    return `${svgStart}<path d="M3 10h18"/><path d="m12 3 9 5H3l9-5Z"/><path d="M5 10v7M9 10v7M15 10v7M19 10v7M3 21h18"/>${svgEnd}`;
+  }
+  if (normalized.includes('CARD')) {
+    return `${svgStart}<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>${svgEnd}`;
+  }
+  if (normalized.includes('WALLET')) {
+    return `${svgStart}<path d="M19 7V5a2 2 0 0 0-2-2H5a3 3 0 0 0 0 6h14v10a2 2 0 0 1-2 2H5a3 3 0 0 1-3-3V6"/><path d="M16 13h.01"/>${svgEnd}`;
+  }
+  if (normalized.includes('CASH')) {
+    return `${svgStart}<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 10h.01M18 14h.01"/>${svgEnd}`;
+  }
+  return `${svgStart}<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/>${svgEnd}`;
+}
+
+function formatPaymentModePrintBadge(value: string): string {
+  const normalized = value.trim().toUpperCase();
+  const visualClass = normalized.includes('CHEQUE')
+    ? 'payment-mode-cheque'
+    : normalized === 'DD' || normalized.includes('DEMAND DRAFT')
+      ? 'payment-mode-dd'
+      : ['UPI', 'QR', 'NETBANK', 'INTERNET BANK', 'CREDIT', 'DEBIT', 'CARD', 'WALLET', 'ONLINE', 'GATEWAY']
+          .some((term) => normalized.includes(term))
+        ? 'payment-mode-online'
+        : 'payment-mode-cash';
+
+  return `<span class="payment-mode-pill ${visualClass}">${getPaymentModePrintIcon(normalized)}<span>${escapeHtml(value || '—')}</span></span>`;
+}
+
 /**
  * Exports data to Excel (.xlsx) with corporate styling, metadata, and auto-sized columns
  */
@@ -390,6 +437,10 @@ export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
             }
           }
 
+          if (col.key === 'paymentMode') {
+            formattedCell = formatPaymentModePrintBadge(String(val ?? ''));
+          }
+
           return `<td${cellClassName ? ` class="${cellClassName}"` : ''} style="text-align: ${col.align || 'left'};">${formattedCell}</td>`;
         })
         .join('');
@@ -515,6 +566,22 @@ export function exportRtsReportToPdf<T>(config: RtsReportConfig<T>): void {
     .sla-compliant { background-color: #dcfce7; color: #15803d; }
     .sla-due-today { background-color: #fef3c7; color: #b45309; }
     .sla-breached { background-color: #fee2e2; color: #b91c1c; }
+    .payment-mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 6px;
+      border: 1px solid;
+      border-radius: 4px;
+      font-size: 8px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .payment-mode-icon { width: 10px; height: 10px; flex: 0 0 auto; }
+    .payment-mode-cash { border-color: #a7f3d0; background-color: #ecfdf5; color: #047857; }
+    .payment-mode-online { border-color: #bfdbfe; background-color: #eff6ff; color: #1d4ed8; }
+    .payment-mode-cheque { border-color: #fde68a; background-color: #fffbeb; color: #b45309; }
+    .payment-mode-dd { border-color: #ddd6fe; background-color: #f5f3ff; color: #7e22ce; }
     .footer {
       border-top: 1px solid #cbd5e1;
       padding-top: 8px;

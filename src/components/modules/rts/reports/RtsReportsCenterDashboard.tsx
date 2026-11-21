@@ -48,6 +48,9 @@ import type { PendingClearanceItem } from '@/lib/api/rts/rtspayment.service';
 import type { RTSAppealDashboardDetailsDto } from '@/types/rts/appeal.types';
 import { resolveSlaTimelineState } from '@/lib/utils/rts/application-grid';
 import { getRtsApplicationStatusBadgeProps } from '@/lib/utils/rts/application-status-badge';
+import { resolveIcon } from '@/lib/utils/icon-mapping';
+import { getPaymentModeBadgeDetails } from '@/lib/utils/rts/payment-mode-badge';
+import { getPaymentStatusBadgeDetails } from '@/lib/utils/rts/payment-status-badge';
 
 export type ReportDomain = Exclude<RtsReportsQuery['domain'], 'SETTLEMENT'>;
 
@@ -629,12 +632,71 @@ export default function RtsReportsCenterDashboard({
     return <span className="text-xs text-slate-400">—</span>;
   };
 
-  const formatPaymentMode = (mode: string | undefined | null) => {
-    const m = (mode || '').toUpperCase();
-    if (m.includes('CASH')) return t('paymentModes.cash');
-    if (m.includes('CHEQUE')) return t('paymentModes.cheque');
-    if (m.includes('DD')) return t('paymentModes.dd');
-    return t('paymentModes.online');
+  const renderPaymentModeBadge = (paymentMode: string | undefined | null) => {
+    const mode = getPaymentModeBadgeDetails(paymentMode, lookups.paymentModes, isMr);
+    const Icon = resolveIcon(mode.iconName ?? undefined, mode.label);
+
+    return (
+      <Badge
+        size="sm"
+        icon={Icon}
+        variant={mode.variant}
+        className={`rounded-md !w-max !max-w-none !whitespace-nowrap font-bold ${mode.className}`}
+      >
+        {mode.label}
+      </Badge>
+    );
+  };
+
+  const renderPaymentStatusBadge = (
+    paymentStatus: string | undefined | null,
+    isReceiptCancelled: boolean,
+    statusBadgeColor?: string | null,
+  ) => {
+    const status = getPaymentStatusBadgeDetails(
+      paymentStatus,
+      lookups.paymentStatuses,
+      isReceiptCancelled,
+      isMr,
+      statusBadgeColor,
+    );
+
+    return (
+      <Badge
+        size="sm"
+        icon={status.icon}
+        variant={status.variant}
+        className={`rounded-md !w-max !max-w-none !whitespace-nowrap font-black ${status.className}`}
+      >
+        {status.label}
+      </Badge>
+    );
+  };
+
+  const formatBankGatewayCounter = (paymentMode: string | undefined | null, bankName: string | undefined | null) => {
+    const normalizedMode = (paymentMode || '').trim().toUpperCase();
+    const normalizedBankName = bankName?.trim();
+
+    // Cash is collected at the municipal counter. A stale bank value must not
+    // make a cash collection look like a bank or gateway transaction.
+    if (normalizedMode.includes('CASH')) return t('paymentModes.cash');
+
+    if (normalizedBankName) return normalizedBankName;
+
+    const isOnlinePayment = [
+      'ONLINE',
+      'UPI',
+      'QR',
+      'NET BANK',
+      'INTERNET BANK',
+      'CREDIT',
+      'DEBIT',
+      'CARD',
+      'WALLET',
+      'GATEWAY',
+    ].some((term) => normalizedMode.includes(term));
+
+    return isOnlinePayment ? t('paymentModes.onlinePayment') : '—';
   };
 
   const formatDate = (dateStr: string | null | undefined) => {
@@ -750,11 +812,11 @@ export default function RtsReportsCenterDashboard({
               case 'collectedBy':
                 return <span className="text-slate-600">{row.collectedBy || '—'}</span>;
               case 'paymentMode':
-                return <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">{formatPaymentMode(row.paymentMode)}</span>;
+                return renderPaymentModeBadge(row.paymentMode);
               case 'totalAmount':
                 return <span className="font-mono font-black text-slate-900">₹{Number(row.totalAmount || 0).toLocaleString(numLocale, { minimumFractionDigits: 2 })}</span>;
               case 'bankName':
-                return <span className="text-slate-600">{row.bankName || t('paymentModes.cash')}</span>;
+                return <span className="text-slate-600">{formatBankGatewayCounter(row.paymentMode, row.bankName)}</span>;
               case 'instrumentNo':
                 return <span className="font-mono text-slate-600">{row.instrumentNo || '—'}</span>;
               case 'instrumentDate':
@@ -764,7 +826,7 @@ export default function RtsReportsCenterDashboard({
               case 'approvalStatus':
                 return renderStatusBadge(row.approvalStatus || row.paymentStatus);
               case 'paymentStatus':
-                return renderStatusBadge(row.isReceiptCancelled ? 'Cancelled' : row.paymentStatus);
+                return renderPaymentStatusBadge(row.paymentStatus, row.isReceiptCancelled, row.statusBadgeColor);
               case 'remarks':
                 return <span className="block max-w-xs truncate text-slate-500">{row.remarks || '—'}</span>;
               default:

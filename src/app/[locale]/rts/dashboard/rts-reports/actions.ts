@@ -132,7 +132,7 @@ export interface RtsReportsFilterOptions {
   departments: Array<{ id: number; departmentName: string; departmentNameLocal?: string | null }>;
   services: Array<{ id: number; serviceName: string; serviceNameLocal?: string | null; departmentId?: number }>;
   banks: Array<{ id: number; bankName: string; ifscCode?: string }>;
-  paymentModes: Array<{ id: number; modeCode: string; modeNameEn: string; modeNameMr: string }>;
+  paymentModes: Array<{ id: number; modeCode: string; modeNameEn: string; modeNameMr: string; iconName?: string }>;
   paymentStatuses: Array<{
     id: number;
     statusCode: string;
@@ -191,6 +191,7 @@ export async function getRtsReportsLookupsAction(): Promise<RtsReportsFilterOpti
       modeCode: m.modeCode,
       modeNameEn: m.modeNameEn,
       modeNameMr: m.modeNameMr,
+      iconName: m.iconName,
     })),
     paymentStatuses: (paymentStatuses || [])
       .filter((status) => status.isActive)
