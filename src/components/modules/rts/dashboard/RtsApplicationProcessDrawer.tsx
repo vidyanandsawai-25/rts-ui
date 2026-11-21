@@ -400,12 +400,12 @@ export default function RtsApplicationProcessDrawer({
     verification?.canPay === true || verification?.canIssueCertificate === true;
   const showRemarks = hasOfficerAccess &&
     (hasRemarkAction || (!isPaymentOrCertificateStage && isEditing && verification?.canEdit === true));
-  // A free service can expose CanPay as a workflow capability even though no
-  // payment is required. Do not lock the required decision remark when this
-  // stage also allows a verification or approval action.
+  // CanPay and CanIssueCertificate describe workflow capabilities, not an
+  // exclusive stage type. A decision action always requires an editable
+  // remark, including after a paid service has completed payment.
   const remarksDisabled =
     isSubmittingDecision ||
-    (isPaymentOrCertificateStage && !(isFreeService && hasRemarkAction));
+    (isPaymentOrCertificateStage && !hasRemarkAction);
 
   const predefinedRemarkOptions = [
     ...(verification?.canVerifyDocument

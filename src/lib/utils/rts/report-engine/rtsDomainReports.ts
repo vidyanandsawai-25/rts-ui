@@ -10,6 +10,7 @@ import type { PendingClearanceItem as PendingClearanceItemDto } from '@/lib/api/
 import type { RTSAppealDashboardDetailsDto } from '@/types/rts/appeal.types';
 import { getUlbDataFromCookies } from '@/lib/utils/cookie';
 import { resolveSlaTimelineState } from '@/lib/utils/rts/application-grid';
+import { getPaymentBankGatewayCounter } from '@/lib/utils/rts/payment-bank-gateway-counter';
 
 export type ReportExportFormat = 'excel' | 'csv' | 'pdf';
 
@@ -472,7 +473,11 @@ export function exportRtsCollections(
       key: 'bankName',
       width: 22,
       align: 'left',
-      formatter: (val, row) => String(val || row.gatewayPaymentId || 'Cash Counter'),
+      formatter: (val, row) =>
+        getPaymentBankGatewayCounter(row.paymentMode, String(val || ''), {
+          cashCounter: 'Cash Counter',
+          onlinePayment: 'Online Payment',
+        }),
     },
     {
       header: 'Instrument / Cheque No.',

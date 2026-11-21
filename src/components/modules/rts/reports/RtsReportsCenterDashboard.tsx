@@ -51,6 +51,7 @@ import { getRtsApplicationStatusBadgeProps } from '@/lib/utils/rts/application-s
 import { resolveIcon } from '@/lib/utils/icon-mapping';
 import { getPaymentModeBadgeDetails } from '@/lib/utils/rts/payment-mode-badge';
 import { getPaymentStatusBadgeDetails } from '@/lib/utils/rts/payment-status-badge';
+import { getPaymentBankGatewayCounter } from '@/lib/utils/rts/payment-bank-gateway-counter';
 
 export type ReportDomain = Exclude<RtsReportsQuery['domain'], 'SETTLEMENT'>;
 
@@ -674,29 +675,10 @@ export default function RtsReportsCenterDashboard({
   };
 
   const formatBankGatewayCounter = (paymentMode: string | undefined | null, bankName: string | undefined | null) => {
-    const normalizedMode = (paymentMode || '').trim().toUpperCase();
-    const normalizedBankName = bankName?.trim();
-
-    // Cash is collected at the municipal counter. A stale bank value must not
-    // make a cash collection look like a bank or gateway transaction.
-    if (normalizedMode.includes('CASH')) return t('paymentModes.cash');
-
-    if (normalizedBankName) return normalizedBankName;
-
-    const isOnlinePayment = [
-      'ONLINE',
-      'UPI',
-      'QR',
-      'NET BANK',
-      'INTERNET BANK',
-      'CREDIT',
-      'DEBIT',
-      'CARD',
-      'WALLET',
-      'GATEWAY',
-    ].some((term) => normalizedMode.includes(term));
-
-    return isOnlinePayment ? t('paymentModes.onlinePayment') : '—';
+    return getPaymentBankGatewayCounter(paymentMode, bankName, {
+      cashCounter: t('paymentModes.cash'),
+      onlinePayment: t('paymentModes.onlinePayment'),
+    });
   };
 
   const formatDate = (dateStr: string | null | undefined) => {

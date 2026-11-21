@@ -4,9 +4,9 @@ import {
   Clock,
   ClockFading,
   Certificate,
-  RotateCcw,
   XCircle,
   type LucideIcon,
+  RotateCcwClock,
 } from 'lucide-react';
 
 export type ApprovalStageVisualState = 'completed' | 'current' | 'rejected' | 'returned' | 'pending';
@@ -172,7 +172,7 @@ const ICON_BY_INTENT: Record<Exclude<ApprovalStageIconIntent, 'order'>, LucideIc
   'payment-completed': Banknote,
   completed: CheckCircle2,
   rejected: XCircle,
-  returned: RotateCcw,
+  returned: RotateCcwClock,
 };
 
 /** Shared UI tokens for workflow stage cards; layout remains the caller's responsibility. */
