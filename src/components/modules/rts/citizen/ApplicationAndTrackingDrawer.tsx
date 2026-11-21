@@ -6,7 +6,6 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock3,
-  ClockFading,
   Download,
   FileCheck2,
   Search,
@@ -16,7 +15,6 @@ import {
   RotateCcw,
   Scale,
   ReceiptIndianRupee,
-  Banknote,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -42,10 +40,10 @@ import PrintableCertificateModal from "./PrintableCertificateModal";
 import CitizenAppealModal from "./CitizenAppealModal";
 import { checkCitizenAppealEligibilityAction } from "@/app/[locale]/rts/appeals/actions";
 import type { PaymentReceiptResult, PaymentStatusResult } from "@/lib/api/rts/rtspayment.service";
-import type { RtsApplicationApprovalStage } from "@/types/rts/application-approval.types";
 import type { RtsMisDashboardUserApplicationItem } from "@/types/rts/rtscitizendashboard.types";
 import type { RTSIssuedCertificateAvailability } from "@/types/rts/certificate.types";
 import { isPaymentClearancePending } from "@/lib/utils/rts/payment-demand-status";
+import { getApprovalStageUiPresentation } from "@/lib/utils/rts/approval-stage-status";
 import { CreditCard, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -56,76 +54,7 @@ type ApplicationAndTrackingDrawerProps = {
   initialReceiptValue?: string;
 };
 
-type StageVisual = "approved" | "rejected" | "reverted" | "current" | "pending";
 type ApplicationStatusVisual = "approved" | "rejected" | "reverted" | "pending";
-
-const COPY = {
-  searchPlaceholder: "UPIC ID किंवा अर्ज क्रमांक प्रविष्ट करा / Enter UPIC or Application No",
-  searchButton: "शोधा / Search",
-  enterSearchValue: "कृपया UPIC ID किंवा अर्ज क्रमांक प्रविष्ट करा. / Please enter a UPIC ID or application number.",
-  unableToLoad: "अर्जाचा तपशील लोड करता आला नाही. / Unable to load application details.",
-  loading: "शोधत आहे... / Loading applications...",
-  loadingDetails: "तपशील लोड करत आहे... / Loading application details...",
-  searchResults: "शोध निकाल / Search Results",
-  selectApplication: "तपशील पाहण्यासाठी अर्जावर क्लिक करा. / Click an application to view details.",
-  backToResults: "निकाल पृष्ठावर परत जा / Back to Results",
-  applicationId: "अर्ज क्रमांक / Application ID",
-  overallProgress: "एकूण प्रगती / Overall Progress",
-  approvalStages: "मंजुरी टप्पे / Approval Stages",
-  officer: "अधिकारी / Officer",
-  remark: "शेरा / Remark",
-  noRemarks: "कोणताही शेरा उपलब्ध नाही. / No remarks recorded.",
-  approved: "मंजूर / Approved",
-  rejected: "नामंजूर / Rejected",
-  reverted: "परत पाठवले / Reverted",
-  inProgress: "प्रगतीपथावर / In Progress",
-  pending: "प्रलंबित / Pending",
-} as const;
-
-function isTerminalStage(stage: RtsApplicationApprovalStage): boolean {
-  const status = stage.status?.trim().toLowerCase() ?? "";
-  return status.includes("reject") || status.includes("return") || status.includes("revert");
-}
-
-function isPaymentStage(stage: RtsApplicationApprovalStage): boolean {
-  return (stage.status?.trim().toLowerCase() ?? "").includes("payment");
-}
-
-function isCompletedPaymentStage(stage: RtsApplicationApprovalStage): boolean {
-  const status = stage.status?.trim().toLowerCase() ?? "";
-  return (
-    status.includes("payment done") ||
-    status.includes("payment cleared") ||
-    status.includes("payment approved")
-  );
-}
-
-function statusVisual(
-  stage: RtsApplicationApprovalStage,
-  index: number,
-  terminalStageIndex: number
-): StageVisual {
-  const status = stage.status?.trim().toLowerCase() ?? "";
-
-  if (status.includes("reject")) return "rejected";
-  if (status.includes("return") || status.includes("revert")) return "reverted";
-  // Preserve each recorded terminal decision before inferring later stages as pending.
-  if (terminalStageIndex >= 0 && index > terminalStageIndex) return "pending";
-  if (isPaymentStage(stage)) return "current";
-  if (status.includes("approved") || status.includes("verified") || status.includes("completed")) {
-    return "approved";
-  }
-  if (stage.isCurrentStage || status.includes("progress") || status.includes("correction")) return "current";
-  return "pending";
-}
-
-function statusLabel(visual: StageVisual): string {
-  if (visual === "approved") return COPY.approved;
-  if (visual === "rejected") return COPY.rejected;
-  if (visual === "reverted") return COPY.reverted;
-  if (visual === "current") return COPY.inProgress;
-  return COPY.pending;
-}
 
 function applicationStatusVisual(status: string): ApplicationStatusVisual {
   const normalizedStatus = status.toLowerCase();
@@ -161,47 +90,6 @@ function ApplicationStatusIndicator({ status }: { status: string }) {
   );
 }
 
-function stageStyle(visual: StageVisual) {
-  if (visual === "approved") {
-    return {
-      card: "border-emerald-300 bg-emerald-50/40",
-      marker: "bg-emerald-500 text-white",
-      badge: "bg-emerald-100 text-emerald-700",
-      connector: "bg-emerald-300",
-    };
-  }
-  if (visual === "rejected") {
-    return {
-      card: "border-rose-300 bg-rose-50/40",
-      marker: "bg-rose-500 text-white",
-      badge: "bg-rose-100 text-rose-700",
-      connector: "bg-rose-300",
-    };
-  }
-  if (visual === "reverted") {
-    return {
-      card: "border-orange-300 bg-orange-50/40",
-      marker: "bg-orange-500 text-white",
-      badge: "bg-orange-100 text-orange-800",
-      connector: "bg-orange-300",
-    };
-  }
-  if (visual === "current") {
-    return {
-      card: "border-amber-300 bg-amber-50/40",
-      marker: "bg-amber-500 text-white",
-      badge: "bg-amber-100 text-amber-700",
-      connector: "bg-amber-300",
-    };
-  }
-  return {
-    card: "border-slate-200 bg-white",
-    marker: "bg-slate-200 text-slate-600",
-    badge: "bg-slate-100 text-slate-600",
-    connector: "bg-slate-200",
-  };
-}
-
 function formatStageTimestamp(value: string | null | undefined): { date: string; time: string } | null {
   if (!value) return null;
   const date = new Date(value);
@@ -234,6 +122,7 @@ export default function ApplicationAndTrackingDrawer({
   const locale = useLocale();
   const t = useTranslations("rts.citizenHeader");
   const tDashboard = useTranslations("rts.citizenDashboard");
+  const tTracking = useTranslations("rts.citizenTrackingDrawer");
   const [searchValue, setSearchValue] = useState("");
   const [applications, setApplications] = useState<RtsMisDashboardUserApplicationItem[]>([]);
   const [selectedApplication, setSelectedApplication] = useState<RtsMisDashboardUserApplicationItem | null>(null);
@@ -436,7 +325,7 @@ export default function ApplicationAndTrackingDrawer({
   const searchApplications = async () => {
     const normalizedSearchValue = searchValue.trim();
     if (!normalizedSearchValue) {
-      setError(COPY.enterSearchValue);
+      setError(tTracking("enterSearchValue"));
       return;
     }
 
@@ -504,7 +393,7 @@ export default function ApplicationAndTrackingDrawer({
           setAppealInfo({
             hasAppeal: true,
             appealNo: res.data.firstAppealNo,
-            status: res.data.firstAppealStatus || "Pending",
+            status: res.data.firstAppealStatus || tTracking("pending"),
             level: res.data.isSecondAppeal ? "2nd Appeal" : "1st Appeal",
           });
         }
@@ -514,12 +403,12 @@ export default function ApplicationAndTrackingDrawer({
     try {
       const response = await getApplicationDetailAction(application.applicationNo);
       if (!response) {
-        setError(COPY.unableToLoad);
+        setError(tTracking("unableToLoad"));
         return;
       }
       setDetail(response);
     } catch {
-      setError(COPY.unableToLoad);
+      setError(tTracking("unableToLoad"));
     } finally {
       setLoading(false);
     }
@@ -589,7 +478,6 @@ export default function ApplicationAndTrackingDrawer({
   const stages = detail?.approvalStages ?? [];
   const hasWorkflowStages = stages.length > 0;
   const progress = detail ? progressPercentage(detail) : 0;
-  const terminalStageIndex = stages.findIndex(isTerminalStage);
 
   return (
     <Drawer
@@ -613,14 +501,14 @@ export default function ApplicationAndTrackingDrawer({
                   value={searchValue}
                   onChange={(event) => setSearchValue(event.target.value)}
                   onKeyDown={(event) => event.key === "Enter" && void searchApplications()}
-                  placeholder={COPY.searchPlaceholder}
+                  placeholder={tTracking("searchPlaceholder")}
                   className="border-fuchsia-300 focus:border-fuchsia-500 focus:ring-fuchsia-200"
                 />
               </div>
               <Button
                 type="button"
                 onClick={() => void searchApplications()}
-                aria-label={COPY.searchButton}
+                aria-label={tTracking("searchButton")}
                 className="bg-gradient-to-br from-fuchsia-500 to-purple-600 hover:from-fuchsia-600 hover:to-purple-700"
               >
                 <Search className="h-4 w-4" />
@@ -636,13 +524,13 @@ export default function ApplicationAndTrackingDrawer({
           )}
 
           {error && <p className="border-l-4 border-rose-400 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{error}</p>}
-          {loading && <p className="py-12 text-center text-xs font-medium text-slate-500">{selectedApplication ? COPY.loadingDetails : COPY.loading}</p>}
+          {loading && <p className="py-12 text-center text-xs font-medium text-slate-500">{selectedApplication ? tTracking("loadingDetails") : tTracking("loading")}</p>}
 
           {applications.length > 0 && !selectedApplication && !loading && (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-3">
-                <h4 className="text-sm font-bold text-slate-800">{COPY.searchResults}</h4>
-                <p className="text-xs text-slate-500">{COPY.selectApplication}</p>
+                <h4 className="text-sm font-bold text-slate-800">{tTracking("searchResults")}</h4>
+                <p className="text-xs text-slate-500">{tTracking("selectApplication")}</p>
               </div>
               <div className="grid gap-2">
                 {applications.map((application, index) => (
@@ -678,7 +566,7 @@ export default function ApplicationAndTrackingDrawer({
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-fuchsia-100 transition-transform group-hover:-translate-x-0.5">
                   <ArrowLeft className="h-3.5 w-3.5" />
                 </span>
-                {COPY.backToResults}
+                {tTracking("backToResults")}
               </button>
               <section className="rounded-lg border-2 border-fuchsia-200 bg-gradient-to-br from-fuchsia-50 to-violet-50 p-3 text-sm text-slate-700">
                 <div className="flex flex-wrap items-center gap-2">
@@ -689,7 +577,7 @@ export default function ApplicationAndTrackingDrawer({
                 </div>
                 <p className="mt-1 text-xs text-slate-600">{formatSubmittedDate(selectedApplication.submittedDate)}</p>
                 <label className="mt-3 block text-xs font-medium text-slate-600" htmlFor="tracked-application-id">
-                  {COPY.applicationId}
+                  {tTracking("applicationId")}
                 </label>
                 <input
                   id="tracked-application-id"
@@ -700,7 +588,7 @@ export default function ApplicationAndTrackingDrawer({
                 {hasWorkflowStages && (
                   <>
                     <div className="mt-3 flex items-center justify-between text-xs font-medium text-slate-600">
-                      <span>{COPY.overallProgress}</span>
+                      <span>{tTracking("overallProgress")}</span>
                       <span className="font-bold text-fuchsia-700">{progress}%</span>
                     </div>
                     <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200">
@@ -717,10 +605,10 @@ export default function ApplicationAndTrackingDrawer({
                     </div>
                     <div>
                       <div className="text-xs font-bold text-slate-800">
-                        Free Municipal Service / मोफत शासकीय सेवा
+                        {tTracking("freeServiceTitle")}
                       </div>
                       <div className="text-[11px] text-slate-500 font-medium">
-                        No payment required for this service • कोणतेही शुल्क आवश्यक नाही
+                        {tTracking("freeServiceDescription")}
                       </div>
                     </div>
                   </div>
@@ -733,15 +621,15 @@ export default function ApplicationAndTrackingDrawer({
                       <div>
                         <div className="text-xs font-bold text-slate-800">
                           {isPaymentSuccessful
-                            ? `Fee Paid / भरलेले शुल्क: ₹${Number(paymentInfo.requiredFee).toFixed(2)}`
-                            : `Government Fee / शासकीय शुल्क: ₹${Number(paymentInfo.requiredFee).toFixed(2)}`}
+                            ? tTracking("feePaid", { amount: Number(paymentInfo.requiredFee).toFixed(2) })
+                            : tTracking("governmentFee", { amount: Number(paymentInfo.requiredFee).toFixed(2) })}
                         </div>
                         <div className="text-[11px] text-slate-500 font-medium">
                           {isPaymentSuccessful
-                            ? `Receipt: ${paymentInfo?.receiptNo || 'Confirmed'} • Paid Online`
+                            ? tTracking("receiptPaidOnline", { receiptNo: paymentInfo?.receiptNo || tTracking("confirmed") })
                             : isPaymentPendingClearance
                             ? tDashboard('paymentPendingClearance')
-                            : 'Payment Status: Pending / शुल्क बाकी'}
+                            : tTracking("paymentPending")}
                         </div>
                       </div>
                     </div>
@@ -766,7 +654,7 @@ export default function ApplicationAndTrackingDrawer({
                         className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg transition-colors cursor-pointer"
                       >
                         <ReceiptIndianRupee className="w-3.5 h-3.5" />
-                        View Receipt / पावती
+                        {tTracking("viewReceipt")}
                       </button>
                     ) : canOpenPayment && !isPaymentPendingClearance ? (
                       <button
@@ -775,7 +663,7 @@ export default function ApplicationAndTrackingDrawer({
                         className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 rounded-lg shadow-md shadow-teal-600/20 transition-all cursor-pointer"
                       >
                         <CreditCard className="w-3.5 h-3.5" />
-                        Pay Now / शुल्क भरा
+                        {tTracking("payNow")}
                       </button>
                     ) : null}
                   </div>
@@ -790,10 +678,10 @@ export default function ApplicationAndTrackingDrawer({
                       </div>
                       <div>
                         <div className="text-xs font-bold text-emerald-900">
-                          {locale === "mr" ? "आपला अर्ज यशस्वीरीत्या मंजूर झाला आहे!" : "Application Approved Successfully"}
+                          {tTracking("applicationApprovedSuccessfully")}
                         </div>
                         <div className="text-[11px] text-emerald-700 font-medium">
-                          {locale === "mr" ? "सदर सेवेसाठी स्वतंत्र प्रमाणपत्र आवश्यक नाही." : "No separate certificate is required for this service."}
+                          {tTracking("noCertificateRequired")}
                         </div>
                       </div>
                     </div>
@@ -841,10 +729,10 @@ export default function ApplicationAndTrackingDrawer({
                           </div>
                           <div>
                             <div className="text-xs font-bold text-emerald-900">
-                              {locale === "mr" ? "अर्ज मंजूर झाला आहे (Application Approved)" : "Application Approved"}
+                              {tTracking("applicationApproved")}
                             </div>
                             <div className="text-[11px] text-emerald-700 font-medium">
-                              {locale === "mr" ? "सदर सेवेसाठी विभागीय मूळ अधिकृत प्रमाणपत्र दिले जाईल." : "Departmental physical certificate is applicable for this service."}
+                              {tTracking("physicalCertificateApplicable")}
                             </div>
                           </div>
                         </div>
@@ -855,15 +743,13 @@ export default function ApplicationAndTrackingDrawer({
                           className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg shadow-xs transition cursor-pointer shrink-0"
                         >
                           <Download className="w-3.5 h-3.5 text-slate-600" />
-                          {locale === "mr" ? "प्रमाणपत्र प्रत पहा" : "View Certificate Copy"}
+                          {tTracking("viewCertificateCopy")}
                         </button>
                       </div>
                       <div className="pt-2 border-t border-emerald-200/80 flex items-start gap-1.5 text-[11px] font-bold text-amber-900 bg-amber-50/90 rounded-lg p-2">
                         <span className="text-amber-600">⚠️</span>
                         <span>
-                          {locale === "mr"
-                            ? "महत्त्वाची सूचना: सदर मूळ अधिकृत प्रमाणपत्र अर्जदाराने संबंधित विभागामधून जमा (collect) करून घ्यावे."
-                            : "Important Notice: Please collect the original official physical certificate from the respective department."}
+                          {tTracking("physicalCertificateNotice")}
                         </span>
                       </div>
                     </div>
@@ -876,10 +762,10 @@ export default function ApplicationAndTrackingDrawer({
                           </div>
                           <div>
                             <div className="text-xs font-bold text-blue-900">
-                              {locale === "mr" ? "अधिकृत प्रमाणपत्र जारी झाले आहे (Certificate Issued)" : "Certificate Issued"}
+                              {tTracking("certificateIssued")}
                             </div>
                             <div className="text-[11px] text-blue-700 font-medium">
-                              {locale === "mr" ? "अधिकृत प्रमाणपत्र पाहण्यासाठी किंवा डाउनलोड करण्यासाठी खालील बटण वापरा" : "Click below to view or download the official certificate"}
+                              {tTracking("certificateIssuedDescription")}
                             </div>
                           </div>
                         </div>
@@ -890,7 +776,7 @@ export default function ApplicationAndTrackingDrawer({
                           className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-lg shadow-md shadow-blue-600/20 transition-all cursor-pointer shrink-0"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          {locale === "mr" ? "प्रमाणपत्र पहा / डाऊनलोड" : "View & Download"}
+                          {tTracking("viewAndDownload")}
                         </button>
                       </div>
                     </div>
@@ -907,24 +793,22 @@ export default function ApplicationAndTrackingDrawer({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <span className="text-xs font-black text-purple-950 uppercase tracking-wide">
-                            {locale === "mr" ? "अपील दाखल केले आहे (Statutory Appeal Filed)" : "Statutory Appeal Filed"}
+                            {tTracking("statutoryAppealFiled")}
                           </span>
                           <span className="inline-flex items-center gap-1 rounded-full border border-purple-300 bg-white px-2.5 py-0.5 text-[11px] font-black text-purple-800">
                             {appealInfo.status === 'Pending' || appealInfo.status === 'Submitted'
-                              ? (locale === 'mr' ? 'प्रलंबित (Pending Review)' : 'Pending Review')
+                              ? tTracking("pendingReview")
                               : appealInfo.status}
                           </span>
                         </div>
                         <div className="mt-1.5 text-xs text-purple-900 font-semibold flex flex-wrap items-center gap-2">
-                          <span>{locale === "mr" ? "अपील क्रमांक:" : "Appeal No:"}</span>
+                          <span>{tTracking("appealNo")}</span>
                           <span className="font-mono font-bold bg-white px-2.5 py-1 rounded-md border border-purple-200 text-purple-950 shadow-2xs">
                             {appealInfo.appealNo}
                           </span>
                         </div>
                         <p className="mt-1.5 text-[11px] text-purple-700 font-medium leading-relaxed">
-                          {locale === "mr"
-                            ? "सदर अर्जावर महाराष्ट्र लोकसेवा हक्क अधिनियमांतर्गत अपील नोंदवले गेले असून प्रथम अपीलीय प्राधिकाऱ्याकडे सुनावणी व छाननी सुरू आहे."
-                            : "A statutory appeal has been registered under MRTSA 2015 and is under active review by the Appellate Authority."}
+                          {tTracking("statutoryAppealDescription")}
                         </p>
                       </div>
                     </div>
@@ -975,14 +859,14 @@ export default function ApplicationAndTrackingDrawer({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold text-rose-950">
-                          अर्ज नामंजूर केला आहे (Application Disapproved / Rejected)
+                          {tTracking("applicationRejected")}
                         </div>
                         <div className="text-[11px] text-rose-800 font-medium mt-0.5">
-                          सदर अर्ज नियमांनुसार किंवा अपात्रतेमुळे नामंजूर करण्यात आला आहे.
+                          {tTracking("applicationRejectedDescription")}
                         </div>
                         {detail?.remark && (
                           <div className="mt-2 p-2 rounded-lg bg-white/80 border border-rose-200 text-xs text-rose-900">
-                            <strong>नामंजूर करण्याचे कारण / शेरा:</strong> {detail.remark}
+                            <strong>{tTracking("rejectionReason")}:</strong> {detail.remark}
                           </div>
                         )}
                         <div className="mt-3">
@@ -992,7 +876,7 @@ export default function ApplicationAndTrackingDrawer({
                             className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 rounded-lg shadow-md shadow-red-600/20 transition-all cursor-pointer"
                           >
                             <Scale className="w-3.5 h-3.5" />
-                            {locale === "mr" ? "अपील दाखल करा (File Appeal)" : "File Appeal under RTS Act"}
+                            {tTracking("fileAppeal")}
                           </button>
                         </div>
                       </div>
@@ -1005,36 +889,34 @@ export default function ApplicationAndTrackingDrawer({
                 <>
                   <div className="flex items-center gap-2 py-1">
                     <div className="h-px flex-1 bg-gradient-to-r from-fuchsia-300 to-fuchsia-500" />
-                    <h4 className="text-sm font-medium text-slate-700">{COPY.approvalStages}</h4>
+                    <h4 className="text-sm font-medium text-slate-700">{tTracking("approvalStages")}</h4>
                     <div className="h-px flex-1 bg-gradient-to-r from-fuchsia-500 to-fuchsia-300" />
                   </div>
 
                   <div className="space-y-2">
                     {stages.map((stage, index) => {
-                      const visual = statusVisual(stage, index, terminalStageIndex);
-                      const isPendingClearance = (stage.status ?? "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ") === "pending clearance";
-                      const styles = stageStyle(visual);
-                      const hasPaymentStatus = visual === "current" && isPaymentStage(stage);
-                      const isCompletedPayment = hasPaymentStatus && isCompletedPaymentStage(stage);
+                      const presentation = getApprovalStageUiPresentation(stage);
+                      const { visualState: visual } = presentation;
                       const stageTimestamp = formatStageTimestamp(stage.createdDate ?? stage.completedDate);
                       const officerName = [stage.firstName, stage.lastName].filter(Boolean).join(" ") || stage.userName || stage.assignedToName || "-";
-                      const stageStatusLabel = (isPendingClearance || visual === "reverted" || visual === "rejected" || visual === "approved" || isCompletedPayment)
-                        ? stage.status?.trim() || statusLabel(visual)
-                        : statusLabel(visual);
+                      const stageStatusLabel = presentation.statusText || tTracking(
+                        visual === "completed" ? "approved" : visual === "rejected" ? "rejected" : visual === "returned" ? "reverted" : visual === "current" ? "inProgress" : "pending"
+                      );
+                      const StageIcon = presentation.Icon;
 
                       return (
                         <div key={stage.approvalFlowStageId} className="relative pl-9">
-                          <div className={`absolute left-0 top-0 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${isPendingClearance ? "bg-amber-500 text-white" : isCompletedPayment ? "bg-emerald-500 text-white" : styles.marker}`}>
-                            {isPendingClearance ? <ClockFading className="h-4 w-4" /> : visual === "approved" ? <CheckCircle2 className="h-4 w-4" /> : isCompletedPayment ? <Banknote className="h-4 w-4" /> : visual === "rejected" ? <XCircle className="h-4 w-4" /> : visual === "reverted" ? <RotateCcw className="h-4 w-4" /> : stage.stageOrder}
+                          <div className={`absolute left-0 top-0 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${presentation.colors.marker} ${visual === "current" ? `animate-pulse ring-2 ${presentation.colors.markerRing}` : ""}`}>
+                            {StageIcon ? <StageIcon className="h-4 w-4" /> : stage.stageOrder}
                           </div>
-                          {index < stages.length - 1 && <div className={`absolute left-[13px] top-7 h-[calc(100%-12px)] w-0.5 ${isPendingClearance ? "bg-amber-400" : styles.connector}`} />}
-                          <article className={`rounded-lg border-2 px-4 py-3 shadow-sm ${isPendingClearance ? "border-amber-300 bg-amber-50/40" : hasPaymentStatus ? "border-lime-300 bg-lime-50/60" : styles.card}`}>
+                          {index < stages.length - 1 && <div className={`absolute left-[13px] top-7 h-[calc(100%-12px)] w-0.5 ${presentation.colors.connector}`} />}
+                          <article className={`rounded-lg border-2 px-4 py-3 shadow-sm ${presentation.colors.card}`}>
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
                                 <h5 className="font-medium text-slate-800">{stage.stageName}</h5>
-                                <p className="mt-1 text-xs text-slate-600">{COPY.officer}: <span className="font-semibold">{officerName}</span></p>
+                                <p className="mt-1 text-xs text-slate-600">{tTracking("officer")}: <span className="font-semibold">{officerName}</span></p>
                               </div>
-                              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${isPendingClearance ? "bg-amber-100 text-amber-800" : isCompletedPayment ? "bg-emerald-100 text-emerald-700" : styles.badge}`}>{stageStatusLabel}</span>
+                              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${presentation.colors.badge}`}>{stageStatusLabel}</span>
                             </div>
                             {stageTimestamp && (
                               <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
@@ -1045,8 +927,8 @@ export default function ApplicationAndTrackingDrawer({
                               </div>
                             )}
                             <div className="mt-3 rounded-lg border border-fuchsia-100 bg-fuchsia-50/60 px-3 py-2 text-xs text-slate-600">
-                              <span className="font-medium">{COPY.remark}: </span>
-                              {stage.remark?.trim() || COPY.noRemarks}
+                              <span className="font-medium">{tTracking("remark")}: </span>
+                              {stage.remark?.trim() || tTracking("noRemarks")}
                             </div>
                           </article>
                         </div>
