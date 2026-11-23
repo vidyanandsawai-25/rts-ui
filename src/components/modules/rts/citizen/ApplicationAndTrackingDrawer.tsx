@@ -899,9 +899,9 @@ export default function ApplicationAndTrackingDrawer({
                       const { visualState: visual } = presentation;
                       const stageTimestamp = formatStageTimestamp(stage.createdDate ?? stage.completedDate);
                       const officerName = [stage.firstName, stage.lastName].filter(Boolean).join(" ") || stage.userName || stage.assignedToName || "-";
-                      const stageStatusLabel = presentation.statusText || tTracking(
-                        visual === "completed" ? "approved" : visual === "rejected" ? "rejected" : visual === "returned" ? "reverted" : visual === "current" ? "inProgress" : "pending"
-                      );
+                      const stageStatusLabel = visual === "current"
+                        ? tTracking("inProgress")
+                        : presentation.statusText || tTracking("pending");
                       const StageIcon = presentation.Icon;
 
                       return (

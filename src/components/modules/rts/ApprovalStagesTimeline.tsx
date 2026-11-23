@@ -93,10 +93,8 @@ export function ApprovalStagesTimeline({
     <div className="flex flex-col">
       {stages.map((stage, idx) => {
         const presentation = getApprovalStageUiPresentation(stage);
-        const { visualState, isPendingClearance } = presentation;
+        const { visualState } = presentation;
         const isCurrent = visualState === 'current';
-        const isRejected = visualState === 'rejected';
-        const isReturned = visualState === 'returned';
         const stageKey = String(stage.id || idx);
         const isExpanded = Boolean(expandedStages[stageKey]);
         const displayName = cleanStageName(stage.stageName);
@@ -109,16 +107,11 @@ export function ApprovalStagesTimeline({
           .join(' ') || stage.assignedToName?.trim() || '';
         const hasOfficerDetails = Boolean(officerRole || officerName);
 
-        let statusText = presentation.statusText || t('pending');
-        if (isCurrent) {
-          statusText = presentation.statusText || t('inProgress');
-        } else if (isPendingClearance) {
-          statusText = presentation.statusText || 'Pending Clearance';
-        } else if (isRejected) {
-          statusText = presentation.statusText || 'Rejected';
-        } else if (isReturned) {
-          statusText = presentation.statusText || 'Returned';
-        }
+        // The active workflow owner must be unmistakable even when the API
+        // retains the last recorded action (for example, Document Verified).
+        const statusText = isCurrent
+          ? t('inProgress')
+          : presentation.statusText || t('pending');
         const StageIcon = presentation.Icon;
 
         return (
