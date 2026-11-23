@@ -272,6 +272,8 @@ export function Header({ ulbData, userDisplayName, clientIp, menuItems }: Header
   const ipDisplay = clientIp?.trim() || t('userMenu.ipUnavailable');
 
   const isDarkTheme = pathname.includes('/assets') || pathname.includes('/property-tax/ptis');
+  const isRtsTheme = pathname.includes('/rts');
+  const headerBackground = isRtsTheme ? '#143D7D' : HEADER_COLORS.background;
 
   return (
     <header className="fixed inset-x-0 top-0 z-[100] overflow-visible">
@@ -281,7 +283,7 @@ export function Header({ ulbData, userDisplayName, clientIp, menuItems }: Header
             ? 'bg-[#0B132B] border-slate-800'
             : 'border-white/10'
         }`}
-        style={isDarkTheme ? undefined : { backgroundColor: HEADER_COLORS.background }}
+        style={isDarkTheme ? undefined : { backgroundColor: headerBackground }}
       >
         <div
           className="pointer-events-none absolute inset-0 hidden sm:block opacity-30"
@@ -398,7 +400,9 @@ export function Header({ ulbData, userDisplayName, clientIp, menuItems }: Header
               className={`!h-auto min-h-0 max-w-[min(100vw-5.5rem,17.5rem)] rounded-xl border px-4 py-2.5 text-white shadow-md !justify-start ring-offset-2 md:min-w-[13.5rem] md:max-w-xs [&>span]:flex [&>span]:w-full [&>span]:min-w-0 [&>span]:items-center ${
                 isDarkTheme
                   ? 'border-slate-700/80 bg-[#152243] hover:!bg-[#1c2e5a] hover:!text-white ring-offset-[#0B132B]'
-                  : 'border-white/25 hover:!bg-[#243B7C] hover:!text-white ring-offset-[#4b70a6]'
+                  : `border-white/25 hover:!bg-[#243B7C] hover:!text-white ${
+                      isRtsTheme ? 'ring-offset-[#143D7D]' : 'ring-offset-[#4b70a6]'
+                    }`
               }`}
               style={
                 isDarkTheme

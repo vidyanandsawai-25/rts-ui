@@ -43,6 +43,7 @@ export function Sidebar({ menuItems, locale }: SidebarProps) {
 
   const isAssetRoute = pathname.includes('/assets');
   const isDarkTheme = isAssetRoute || pathname.includes('/property-tax/ptis');
+  const isRtsRoute = pathname.includes('/rts');
 
   const filteredMenuItems = useMemo(() => {
     // 1. If viewing Configuration Settings, isolate configuration-settings screens
@@ -167,7 +168,9 @@ export function Sidebar({ menuItems, locale }: SidebarProps) {
         }`}
       >
         <div
-          className={`p-2 rounded-xl shadow-md shrink-0 ${isDarkTheme ? 'bg-blue-600' : 'bg-[#4b70a6]'}`}
+          className={`p-2 rounded-xl shadow-md shrink-0 ${
+            isDarkTheme ? 'bg-blue-600' : isRtsRoute ? 'bg-[#143D7D]' : 'bg-[#4b70a6]'
+          }`}
         >
           {createElement(resolveIcon(deptContext.departmentIcon, deptContext.departmentName), {
             className: 'h-6 w-6 text-white',
@@ -371,7 +374,9 @@ export function Sidebar({ menuItems, locale }: SidebarProps) {
           className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-[15px] font-semibold transition-all duration-300 border shadow-md hover:shadow-lg hover:-translate-y-0.5 ${
             isDarkTheme
               ? 'bg-slate-800/80 hover:bg-slate-700 text-white border-slate-700/80'
-              : 'bg-gradient-to-r from-[#4b70a6] to-[#3d5a8a] hover:from-[#3d5a8a] hover:to-[#2e466e] text-white border-white/20'
+              : isRtsRoute
+                ? 'bg-[#143D7D] hover:bg-[#0f3268] text-white border-white/20'
+                : 'bg-gradient-to-r from-[#4b70a6] to-[#3d5a8a] hover:from-[#3d5a8a] hover:to-[#2e466e] text-white border-white/20'
           }`}
         >
           <ArrowLeft className="h-5 w-5 shrink-0 sidebar-back-icon" />

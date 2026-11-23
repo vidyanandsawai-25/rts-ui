@@ -56,17 +56,23 @@ export default function RtsExportDropdown({
   };
 
   const isWorking = isLoading || Boolean(exportingFormat);
+  // A report without rows must not expose export actions. Use the filtered
+  // count when available, while retaining support for callers that only pass
+  // their visible page count.
+  const hasExportableRecords = (totalFilteredCount ?? currentPageCount ?? 0) > 0;
+  const isDisabled = isWorking || !hasExportableRecords;
   const resolvedButtonLabel = buttonLabel || t('button');
 
   return (
     <div className={`relative inline-block text-left ${className}`} ref={dropdownRef}>
       <button
         type="button"
-        disabled={isWorking}
+        disabled={isDisabled}
         onClick={() => setIsOpen((prev) => !prev)}
         className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-60"
         aria-haspopup="true"
         aria-expanded={isOpen}
+        aria-disabled={isDisabled}
       >
         {isWorking ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />

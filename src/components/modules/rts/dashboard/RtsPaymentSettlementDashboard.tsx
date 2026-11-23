@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useTransition, useMemo, useCallback, useRef } from 'react';
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
@@ -22,7 +21,6 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  Layers,
   User,
   Phone,
 } from 'lucide-react';
@@ -75,6 +73,8 @@ import {
 import { resolveIcon } from '@/lib/utils/icon-mapping';
 import { getPaymentModeBadgeDetails } from '@/lib/utils/rts/payment-mode-badge';
 import { getPaymentStatusBadgeDetails } from '@/lib/utils/rts/payment-status-badge';
+import RtsExportDropdown from '@/components/modules/rts/reports/RtsExportDropdown';
+import { getAllSettlementPaymentsForExportAction } from '@/app/[locale]/rts/dashboard/rts-settlement/actions';
 
 interface RtsPaymentSettlementDashboardProps {
   locale: string;
@@ -112,6 +112,29 @@ type SettlementSortKey =
 type SortDirection = 'asc' | 'desc';
 type SettlementTableRow = PendingClearanceItem & Record<string, unknown>;
 type SettlementTableTab = 'ALL' | 'PENDING_CLEARANCE' | 'ONLINE' | 'SUCCESS' | 'BOUNCED' | 'CANCELLED';
+
+function sortSettlementItems(
+  source: PendingClearanceItem[],
+  sortKey: SettlementSortKey | null,
+  sortDirection: SortDirection,
+): PendingClearanceItem[] {
+  if (!sortKey) return source;
+
+  return [...source].sort((a, b) => {
+    const valA = a[sortKey];
+    const valB = b[sortKey];
+
+    if (sortKey === 'totalAmount') {
+      const numA = Number(valA) || 0;
+      const numB = Number(valB) || 0;
+      return sortDirection === 'asc' ? numA - numB : numB - numA;
+    }
+
+    const strA = (valA ?? '').toString().toLowerCase();
+    const strB = (valB ?? '').toString().toLowerCase();
+    return sortDirection === 'asc' ? strA.localeCompare(strB) : strB.localeCompare(strA);
+  });
+}
 
 export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboardProps> = ({
   locale,
@@ -336,12 +359,13 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   })), [locale, paymentStatuses]);
 
   const handleTabChange = useCallback((newTabId: string, mode = 'ALL') => {
+    const nextMode = newTabId === 'ONLINE' && mode === 'ALL' ? 'ONLINE' : mode;
     const clearTodayFilter = isClearedTodayQuickFilter;
     const nextStatus = ['PENDING_CLEARANCE', 'SUCCESS', 'BOUNCED', 'CANCELLED'].includes(newTabId)
       ? newTabId
       : 'ALL';
     setActiveTab(newTabId);
-    setSelectedMode(mode);
+    setSelectedMode(nextMode);
     setSelectedStatus(nextStatus);
     if (clearTodayFilter) {
       setFromDate('');
@@ -351,7 +375,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     setPageNumber(1);
     navigateToFilters({
       tab: newTabId,
-      mode,
+      mode: nextMode,
       status: nextStatus,
       fromDate: clearTodayFilter ? '' : fromDate,
       toDate: clearTodayFilter ? '' : toDate,
@@ -639,15 +663,41 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     }
   };
 
-  // 7. Settlement Export Handler (Excel / CSV)
-  const handleExportSettlement = (format: ReportExportFormat) => {
+  // 7. Settlement Export Handler (current page or every matching record)
+  const handleExportSettlement = async (format: ReportExportFormat, scope: 'page' | 'all') => {
     if (items.length === 0) {
       toast.warning(t('paymentSettlement.table.empty'));
       return;
     }
     setIsExporting(true);
     try {
-      exportRtsPaymentSettlement(sortedItems, {
+      const exportData = scope === 'page'
+        ? sortedItems
+        : await getAllSettlementPaymentsForExportAction({
+          tab: activeTab,
+          mode: selectedMode,
+          status: selectedStatus,
+          bank: selectedBankName,
+          search: searchText,
+          fromDate,
+          toDate,
+        });
+
+      if (!Array.isArray(exportData) && !exportData.success) {
+        toast.error(exportData.error);
+        return;
+      }
+
+      const orderedExportData = Array.isArray(exportData)
+        ? exportData
+        : sortSettlementItems(exportData.items, sortKey, sortDirection);
+
+      if (orderedExportData.length === 0) {
+        toast.warning(t('paymentSettlement.table.empty'));
+        return;
+      }
+
+      exportRtsPaymentSettlement(orderedExportData, {
         format,
         appliedFilters: {
           Tab: activeTab,
@@ -662,8 +712,8 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       });
       toast.success(
         isMr
-          ? `${sortedItems.length} नोंदी यशस्वीरीत्या एक्सपोर्ट केल्या!`
-          : `Exported ${sortedItems.length} records successfully!`
+          ? `${orderedExportData.length} नोंदी यशस्वीरीत्या एक्सपोर्ट केल्या!`
+          : `Exported ${orderedExportData.length} records successfully!`
       );
     } catch (err) {
       console.error('Settlement export failed:', err);
@@ -771,27 +821,10 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     [stats, t]
   );
 
-  const sortedItems = useMemo(() => {
-    if (!sortKey) return items;
-
-    return [...items].sort((a, b) => {
-      const valA = a[sortKey];
-      const valB = b[sortKey];
-
-      if (sortKey === 'totalAmount') {
-        const numA = Number(valA) || 0;
-        const numB = Number(valB) || 0;
-        return sortDirection === 'asc' ? numA - numB : numB - numA;
-      }
-
-      const strA = (valA ?? '').toString().toLowerCase();
-      const strB = (valB ?? '').toString().toLowerCase();
-
-      return sortDirection === 'asc'
-        ? strA.localeCompare(strB)
-        : strB.localeCompare(strA);
-    });
-  }, [items, sortKey, sortDirection]);
+  const sortedItems = useMemo(
+    () => sortSettlementItems(items, sortKey, sortDirection),
+    [items, sortKey, sortDirection],
+  );
 
   const renderSortableHeader = useCallback(
     (key: SettlementSortKey, label: string, align: 'left' | 'center' | 'right' = 'left') => {
@@ -1284,15 +1317,6 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={`/${locale}/rts/dashboard/rts-reports`}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs font-bold text-blue-700 shadow-sm transition hover:bg-blue-100"
-            title="Open RTS Central Report Engine"
-          >
-            <Layers className="h-4 w-4 text-blue-600" />
-            <span>Reports Center</span>
-          </Link>
-
           <a
             href="/api/rts/clearance-template"
             download
@@ -1315,30 +1339,13 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
             {t('paymentSettlement.buttons.bulkUpload')}
           </Button>
 
-          <Button
-            type="button"
-            onClick={() => handleExportSettlement('excel')}
-            disabled={isExporting || items.length === 0}
-            icon={FileSpreadsheet}
-            variant="success"
-            size="sm"
-            className="!border !border-emerald-300 !bg-emerald-50 !text-emerald-800 hover:!bg-emerald-100"
-            title={t('paymentSettlement.buttons.exportExcelTitle')}
-          >
-            {t('paymentSettlement.buttons.exportExcel')}
-          </Button>
-
-          <Button
-            type="button"
-            onClick={() => handleExportSettlement('csv')}
-            disabled={isExporting || items.length === 0}
-            icon={Download}
-            variant="secondary"
-            size="sm"
-            title={t('paymentSettlement.buttons.exportCsvTitle')}
-          >
-            {t('paymentSettlement.buttons.exportCsv')}
-          </Button>
+          <RtsExportDropdown
+            onExport={handleExportSettlement}
+            currentPageCount={sortedItems.length}
+            totalFilteredCount={totalCount}
+            isLoading={isExporting}
+            buttonLabel={t('reportsCenter.export.button')}
+          />
 
           {/* <Button
             onClick={refreshServerData}

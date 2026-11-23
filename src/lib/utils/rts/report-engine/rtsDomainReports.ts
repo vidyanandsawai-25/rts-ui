@@ -341,13 +341,6 @@ export function exportRtsPaymentSettlement(
       align: 'center',
       formatter: (val, row) => formatPaymentStatus(val || row.paymentStatus, row.isReceiptCancelled),
     },
-    {
-      header: 'Remarks / Reason',
-      key: 'remarks',
-      width: 28,
-      align: 'left',
-      formatter: (val, row) => String(val || row.failureReason || row.cancellationReason || '—'),
-    },
   ];
 
   const columns = applyVisibleColumns(allColumns, options.visibleColumnKeys);
