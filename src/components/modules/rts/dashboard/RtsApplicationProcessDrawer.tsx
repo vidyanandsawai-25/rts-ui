@@ -32,6 +32,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import {
   Badge,
   Button,
+  Card,
   Drawer,
   Input,
   Label,
@@ -988,7 +989,7 @@ export default function RtsApplicationProcessDrawer({
             </div>
           </header>
 
-          <main className="min-h-0 flex-1 overflow-y-auto p-3 xl:overflow-hidden">
+          <main className="min-h-0 flex-1 overflow-y-auto p-3 xl:overflow-y-hidden">
             {loading ? (
               <div className="flex min-h-64 items-center justify-center text-sm font-semibold text-slate-500">
                 {t('loading')}
@@ -997,7 +998,10 @@ export default function RtsApplicationProcessDrawer({
               <div className="grid min-h-0 grid-cols-1 gap-2 xl:h-full xl:items-stretch xl:grid-cols-[28rem_minmax(0,1fr)]">
                 <aside className="xl:h-full xl:min-h-0 xl:self-stretch">
                   <div className="space-y-2 xl:h-full xl:min-h-0 xl:overflow-y-auto xl:pr-1">
-                    <section className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+                    <Card
+                      padding='sm' variant="elevated"
+                      className="rounded-lg border border-slate-200 bg-white"
+                    >
                       <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
                         <div className="flex items-center gap-2">
                           <Paperclip className="h-4 w-4 text-blue-600" />
@@ -1182,44 +1186,15 @@ export default function RtsApplicationProcessDrawer({
                           })()}
                         </div>
                       ) : null}
-                    </section>
-
-                    <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-                      <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-3">
-                        {/* <Shield className="h-4 w-4 text-blue-600" /> */}
-                        <GitCommit className="size-5 text-blue-600 shrink-0" />
-                        <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
-                          {t('approvalStages')}
-                        </h2>
-                      </div>
-                      {data?.errors.stages ? (
-                        <p className="text-xs font-medium text-rose-600">
-                          {t('stagesUnavailable')}
-                        </p>
-                      ) : !stages?.approvalStages.length ? (
-                        <p className="text-xs font-medium text-slate-500">{t('noStages')}</p>
-                      ) : (
-                        <ApprovalStagesTimeline
-                          stages={stages.approvalStages.map((stage) => ({
-                            id: stage.approvalFlowStageId,
-                            stageName: stage.stageName,
-                            stageOrder: stage.stageOrder,
-                            status: stage.status,
-                            isCurrentStage: stage.isCurrentStage,
-                            remark: stage.remark,
-                            userName: stage.userName,
-                            firstName: stage.firstName,
-                            lastName: stage.lastName,
-                            createdDate: stage.createdDate,
-                          }))}
-                        />
-                      )}
-                    </section>
+                    </Card>
 
                     {/* Payment Status Banner */}
                     {verification &&
                       (isFreeService ? (
-                        <section className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50 p-3.5 shadow-sm">
+                        <Card
+                          padding='sm' variant="elevated"
+                          className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50"
+                        >
                           <div className="flex items-center gap-2.5">
                             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-xs">
                               <CheckCircle2 className="h-4 w-4" />
@@ -1233,9 +1208,12 @@ export default function RtsApplicationProcessDrawer({
                               </p>
                             </div>
                           </div>
-                        </section>
+                        </Card>
                       ) : isPaymentSuccessful ? (
-                        <section className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50 p-3.5 shadow-sm">
+                        <Card
+                          padding='sm' variant="elevated"
+                          className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50"
+                        >
                           <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-2.5">
                               <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
@@ -1262,9 +1240,12 @@ export default function RtsApplicationProcessDrawer({
                               पावती पहा
                             </Button>
                           </div>
-                        </section>
+                        </Card>
                       ) : hasOutstandingPayment ? (
-                        <section className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50 p-3.5 shadow-sm">
+                        <Card
+                          padding='sm' variant="elevated"
+                          className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50"
+                        >
                           <div className="flex flex-col gap-2.5">
                             <div className="flex items-start gap-2.5">
                               <div className="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5">
@@ -1298,11 +1279,49 @@ export default function RtsApplicationProcessDrawer({
                               </div>
                             )}
                           </div>
-                        </section>
+                        </Card>
                       ) : null)}
 
+                    <Card padding='sm' variant="elevated"
+                      className="rounded-lg border border-slate-200 bg-white"
+                     >
+                      <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-3">
+                        {/* <Shield className="h-4 w-4 text-blue-600" /> */}
+                        <GitCommit className="size-5 text-blue-600 shrink-0" />
+                        <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
+                          {t('approvalStages')}
+                        </h2>
+                      </div>
+                      {data?.errors.stages ? (
+                        <p className="text-xs font-medium text-rose-600">
+                          {t('stagesUnavailable')}
+                        </p>
+                      ) : !stages?.approvalStages.length ? (
+                        <p className="text-xs font-medium text-slate-500">{t('noStages')}</p>
+                      ) : (
+                        <ApprovalStagesTimeline
+                          stages={stages.approvalStages.map((stage) => ({
+                            id: stage.approvalFlowStageId,
+                            stageName: stage.stageName,
+                            stageOrder: stage.stageOrder,
+                            status: stage.status,
+                            isCurrentStage: stage.isCurrentStage,
+                            remark: stage.remark,
+                            userName: stage.userName,
+                            firstName: stage.firstName,
+                            lastName: stage.lastName,
+                            createdDate: stage.createdDate,
+                          }))}
+                        />
+                      )}
+                    </Card>
+
+                    
+
                     {showRemarks ? (
-                      <section className="rounded-xl border border-blue-200 bg-white p-4 shadow-sm mb-1">
+                      <Card padding="sm" variant="elevated" 
+                        className="rounded-xl border border-blue-200 bg-white mb-2"
+                      >
                         <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-3">
                           <Shield className="h-4 w-4 text-blue-600" />
                           <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
@@ -1344,12 +1363,15 @@ export default function RtsApplicationProcessDrawer({
                           onChange={(event) => setOfficerRemark(event.target.value)}
                           placeholder={t('remarkPlaceholder')}
                         />
-                      </section>
+                      </Card>
                     ) : null}
                   </div>
                 </aside>
 
-                <section className="min-w-0 rounded-md border border-slate-200 bg-white p-5 shadow-sm xl:flex xl:h-full xl:min-h-0 xl:self-stretch xl:flex-col">
+                <Card
+                  padding='sm' variant="elevated"
+                  className="min-w-0 rounded-md border border-slate-200 bg-white xl:flex xl:h-full xl:min-h-0 xl:self-stretch xl:flex-col"
+                >
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                     <div className="flex items-center gap-2">
                       <FileText className="h-4 w-4 text-blue-600" />
@@ -1630,7 +1652,7 @@ export default function RtsApplicationProcessDrawer({
                       </div>
                     )}
                   </div>
-                </section>
+                </Card>
               </div>
             )}
           </main>

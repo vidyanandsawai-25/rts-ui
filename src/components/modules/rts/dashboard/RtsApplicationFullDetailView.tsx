@@ -28,7 +28,7 @@ import { PaymentReceiptModal } from '@/components/modules/rts/citizen/PaymentRec
 import RtsCertificateApprovalModal from '@/components/modules/rts/dashboard/RtsCertificateApprovalModal';
 import RtsManualCertificateUploadModal from '@/components/modules/rts/dashboard/RtsManualCertificateUploadModal';
 import PrintableCertificateModal from '@/components/modules/rts/citizen/PrintableCertificateModal';
-import { Badge, Button, Drawer, Input, Label, ViewButton } from '@/components/common';
+import { Badge, Button, Card, Drawer, Input, Label, ViewButton } from '@/components/common';
 import type { RtsApplicationFullDetailData } from '@/app/[locale]/rts/dashboard/rts-applications/actions';
 import { getPaymentReceiptAction } from '@/app/[locale]/service/payment/actions';
 import { getAdminRtsDocumentDownloadUrl, getAdminRtsDocumentViewUrl } from '@/lib/api/rts/rtsdocument.client';
@@ -354,7 +354,10 @@ export default function RtsApplicationFullDetailView({
               <div className="grid min-h-0 grid-cols-1 gap-2 xl:h-full xl:items-stretch xl:grid-cols-[28rem_minmax(0,1fr)]">
                 <aside className="xl:h-full xl:min-h-0 xl:self-stretch">
                   <div className="space-y-2 xl:h-full xl:min-h-0 xl:overflow-y-auto xl:pr-1">
-                    <section className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+                    <Card
+                      padding='sm' variant="elevated"
+                      className="rounded-lg border border-slate-200 bg-white"
+                    >
                       <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
                         <div className="flex items-center gap-2">
                           <Paperclip className="h-4 w-4 text-blue-600" />
@@ -441,9 +444,11 @@ export default function RtsApplicationFullDetailView({
                           })()}
                         </div>
                       ) : null}
-                    </section>
+                    </Card>
 
-                    <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+                    <Card padding='sm' variant="elevated"
+                      className="rounded-lg border border-slate-200 bg-white"
+                    >
                       <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-3">
                         <GitCommit className="size-5 shrink-0 text-blue-600" />
                         <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">{t('approvalStages')}</h2>
@@ -464,11 +469,13 @@ export default function RtsApplicationFullDetailView({
                           }))}
                         />
                       )}
-                    </section>
+                    </Card>
 
                     {payment && (
                       isFreeService ? (
-                        <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 shadow-sm">
+                        <Card padding='sm' variant="elevated"
+                          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 shadow-sm"
+                        >
                           <div className="flex items-start gap-3">
                             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                             <div>
@@ -476,9 +483,11 @@ export default function RtsApplicationFullDetailView({
                               <p className="mt-1 text-[11px] font-medium text-emerald-700">{t('noGovernmentFeeRequired')}</p>
                             </div>
                           </div>
-                        </section>
+                        </Card>
                       ) : isPaymentSuccessful ? (
-                        <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 shadow-sm">
+                        <Card padding='sm' variant="elevated"
+                          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 shadow-sm"
+                        >
                           <div className="flex items-start gap-3">
                             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                             <div className="min-w-0">
@@ -487,9 +496,11 @@ export default function RtsApplicationFullDetailView({
                               <p className="mt-1 text-[11px] font-medium text-emerald-700">{t('officialReceiptAvailable')}</p>
                             </div>
                           </div>
-                        </section>
+                        </Card>
                       ) : (
-                        <section className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 shadow-sm">
+                        <Card padding='sm' variant="elevated"
+                          className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 shadow-sm"
+                        >
                           <div className="flex items-start gap-3">
                             <IndianRupee className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
                             <div>
@@ -497,13 +508,15 @@ export default function RtsApplicationFullDetailView({
                               <p className="mt-1 text-[11px] font-medium text-amber-700">{t('paymentRequiredToProceed')}</p>
                             </div>
                           </div>
-                        </section>
+                        </Card>
                       )
                     )}
                   </div>
                 </aside>
 
-                <section className="min-w-0 rounded-md border border-slate-200 bg-white p-5 shadow-sm xl:flex xl:h-full xl:min-h-0 xl:self-stretch xl:flex-col">
+                <Card padding='sm' variant="elevated"
+                  className="min-w-0 rounded-md border border-slate-200 bg-white p-5 shadow-sm xl:flex xl:h-full xl:min-h-0 xl:self-stretch xl:flex-col"
+                >
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                     <div className="flex items-center gap-2"><FileText className="h-4 w-4 text-blue-600" /><h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-800">{t('applicationDetails')}</h2></div>
                     <div className="flex items-center gap-2 text-xs font-bold text-blue-700">
@@ -608,7 +621,7 @@ export default function RtsApplicationFullDetailView({
                       </div>
                     )}
                   </div>
-                </section>
+                </Card>
               </div>
             )}
           </main>
