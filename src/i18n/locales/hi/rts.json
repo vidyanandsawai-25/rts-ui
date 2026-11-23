@@ -1006,7 +1006,7 @@
         }
       },
       "freeService": "निःशुल्क नगरपालिका सेवा",
-      "noGovernmentFeeRequired": "इस सेवा के लिए कोई सरकारी शुल्क आवश्यक नहीं है।",
+      "noGovernmentFeeRequired": "इस सेवा के लिए कोई नगरपालिका शुल्क आवश्यक नहीं है।",
       "governmentFeePending": "सरकारी शुल्क लंबित: ₹{amount}",
       "paymentRequiredToProceed": "आवेदन पर आगे की प्रक्रिया के लिए शुल्क का भुगतान अनिवार्य है।",
       "paymentRequiredBeforeApproval": "नागरिक ऑनलाइन भुगतान कर सकता है या CFC काउंटर पर जमा कर सकता है। शुल्क का भुगतान होने तक अंतिम स्वीकृति उपलब्ध नहीं है।",
@@ -1348,7 +1348,7 @@
     "download": "डाउनलोड करें",
     "downloadFailed": "दस्तावेज़ डाउनलोड नहीं हो सका। कृपया फिर से प्रयास करें।",
     "freeService": "निःशुल्क नगरपालिका सेवा",
-    "noGovernmentFeeRequired": "इस सेवा के लिए कोई सरकारी शुल्क आवश्यक नहीं है।",
+    "noGovernmentFeeRequired": "इस सेवा के लिए कोई नगरपालिका शुल्क आवश्यक नहीं है।",
     "governmentFeePending": "सरकारी शुल्क लंबित: ₹{amount}",
     "paymentRequiredToProceed": "आवेदन पर आगे की प्रक्रिया के लिए शुल्क का भुगतान अनिवार्य है।",
     "paymentClearancePending": "क्लियरेंस की प्रतीक्षा में",

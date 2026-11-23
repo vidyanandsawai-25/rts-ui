@@ -474,7 +474,7 @@ export default function RtsApplicationFullDetailView({
                     {payment && (
                       isFreeService ? (
                         <Card padding='sm' variant="elevated"
-                          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 shadow-sm"
+                          className="rounded-lg border border-emerald-200 bg-emerald-50"
                         >
                           <div className="flex items-start gap-3">
                             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
@@ -486,7 +486,7 @@ export default function RtsApplicationFullDetailView({
                         </Card>
                       ) : isPaymentSuccessful ? (
                         <Card padding='sm' variant="elevated"
-                          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 shadow-sm"
+                          className="rounded-lg border border-emerald-200 bg-emerald-50"
                         >
                           <div className="flex items-start gap-3">
                             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
@@ -499,7 +499,7 @@ export default function RtsApplicationFullDetailView({
                         </Card>
                       ) : (
                         <Card padding='sm' variant="elevated"
-                          className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 shadow-sm"
+                          className="rounded-lg border border-amber-200 bg-amber-50"
                         >
                           <div className="flex items-start gap-3">
                             <IndianRupee className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
@@ -515,7 +515,7 @@ export default function RtsApplicationFullDetailView({
                 </aside>
 
                 <Card padding='sm' variant="elevated"
-                  className="min-w-0 rounded-md border border-slate-200 bg-white p-5 shadow-sm xl:flex xl:h-full xl:min-h-0 xl:self-stretch xl:flex-col"
+                  className="min-w-0 rounded-md border border-slate-200 bg-white xl:flex xl:h-full xl:min-h-0 xl:self-stretch xl:flex-col"
                 >
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                     <div className="flex items-center gap-2"><FileText className="h-4 w-4 text-blue-600" /><h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-800">{t('applicationDetails')}</h2></div>
