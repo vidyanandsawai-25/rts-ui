@@ -289,6 +289,8 @@ export interface PendingClearanceQuery {
   departmentId?: number;
   serviceId?: number;
   userId?: number;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
   pageNumber?: number;
   pageSize?: number;
 }
@@ -403,6 +405,8 @@ export async function getPendingClearancePayments(
   if (query.departmentId && query.departmentId > 0) params.set('departmentId', query.departmentId.toString());
   if (query.serviceId && query.serviceId > 0) params.set('serviceId', query.serviceId.toString());
   if (query.userId && query.userId > 0) params.set('userId', query.userId.toString());
+  if (query.sortBy) params.set('sortBy', query.sortBy);
+  if (query.sortOrder) params.set('sortOrder', query.sortOrder);
   if (query.pageNumber && query.pageNumber > 0) params.set('pageNumber', query.pageNumber.toString());
   if (query.pageSize && query.pageSize > 0) params.set('pageSize', query.pageSize.toString());
 

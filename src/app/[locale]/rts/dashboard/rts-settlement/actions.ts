@@ -34,6 +34,8 @@ export interface SettlementExportFilters {
   search: string;
   fromDate: string;
   toDate: string;
+  sortBy?: 'BaseAmount' | 'TotalAmount' | 'ReceiptDate' | 'CreatedDate';
+  sortOrder?: 'asc' | 'desc';
 }
 
 export type SettlementExportResult =
@@ -92,6 +94,8 @@ function buildSettlementExportQuery(
     searchText: filters.search.trim() || undefined,
     fromDate: filters.fromDate.trim() || undefined,
     toDate: filters.toDate.trim() || undefined,
+    sortBy: filters.sortBy,
+    sortOrder: filters.sortBy ? filters.sortOrder : undefined,
   };
 }
 

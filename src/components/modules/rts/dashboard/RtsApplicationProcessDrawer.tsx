@@ -997,7 +997,7 @@ export default function RtsApplicationProcessDrawer({
             ) : (
               <div className="grid min-h-0 grid-cols-1 gap-2 xl:h-full xl:items-stretch xl:grid-cols-[28rem_minmax(0,1fr)]">
                 <aside className="xl:h-full xl:min-h-0 xl:self-stretch">
-                  <div className="space-y-2 xl:h-full xl:min-h-0 xl:overflow-y-auto xl:pr-1">
+                  <div className="space-y-2 xl:h-full xl:min-h-0 xl:overflow-y-auto xl:pr-1 pb-3">
                     <Card
                       padding='sm' variant="elevated"
                       className="rounded-lg border border-slate-200 bg-white"
@@ -1320,7 +1320,7 @@ export default function RtsApplicationProcessDrawer({
 
                     {showRemarks ? (
                       <Card padding="sm" variant="elevated" 
-                        className="rounded-xl border border-blue-200 bg-white mb-2"
+                        className="rounded-xl border border-blue-200 bg-white"
                       >
                         <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-3">
                           <Shield className="h-4 w-4 text-blue-600" />

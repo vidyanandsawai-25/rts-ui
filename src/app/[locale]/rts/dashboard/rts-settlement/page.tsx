@@ -38,6 +38,16 @@ function isoDate(value: string | undefined): string {
     : '';
 }
 
+function settlementSortBy(value: string | undefined): 'BaseAmount' | 'TotalAmount' | 'ReceiptDate' | 'CreatedDate' | undefined {
+  return value === 'BaseAmount' || value === 'TotalAmount' || value === 'ReceiptDate' || value === 'CreatedDate'
+    ? value
+    : undefined;
+}
+
+function settlementSortOrder(value: string | undefined): 'asc' | 'desc' {
+  return value?.toLowerCase() === 'desc' ? 'desc' : 'asc';
+}
+
 function settlementFiltersFromQuery(query: SearchParams): SettlementRouteFilters {
   const requestedTab = readQuery(query, 'tab')?.trim().toUpperCase() ?? '';
   // Preserve older bookmarked URLs that used PENDING for the online tab.
@@ -56,6 +66,8 @@ function settlementFiltersFromQuery(query: SearchParams): SettlementRouteFilters
     search: (readQuery(query, 'search') ?? '').trim().slice(0, 200),
     fromDate: isoDate(readQuery(query, 'fromDate')),
     toDate: isoDate(readQuery(query, 'toDate')),
+    sortBy: settlementSortBy(readQuery(query, 'sortBy')),
+    sortOrder: settlementSortOrder(readQuery(query, 'sortOrder')),
     clearedToday: readQuery(query, 'clearedToday') === '1',
     pageNumber: positiveInteger(readQuery(query, 'pageNumber'), 1),
     pageSize: positiveInteger(readQuery(query, 'pageSize'), 10),
@@ -85,6 +97,8 @@ export default async function RtsPaymentSettlementPage({
     searchText: filters.search || undefined,
     fromDate: filters.fromDate || undefined,
     toDate: filters.toDate || undefined,
+    sortBy: filters.sortBy,
+    sortOrder: filters.sortBy ? filters.sortOrder : undefined,
   });
 
   return (

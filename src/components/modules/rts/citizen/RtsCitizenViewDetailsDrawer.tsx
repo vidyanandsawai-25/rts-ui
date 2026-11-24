@@ -16,7 +16,7 @@ import { resolveCitizenResubmitNavigationAction } from "@/app/[locale]/service/d
 import { ApprovalStagesTimeline } from "@/components/modules/rts";
 import RtsApplicationDocumentView from "@/components/modules/rts/dashboard/RtsApplicationDocumentView";
 import PrintableCertificateModal from "@/components/modules/rts/citizen/PrintableCertificateModal";
-import { Button, Drawer, ViewButton } from "@/components/common";
+import { Button, Card, Drawer, ViewButton } from "@/components/common";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import {
   downloadRtsDocument,
@@ -380,7 +380,9 @@ export default function RtsCitizenViewDetailsDrawer({
           <div className="p-8 text-center text-xs font-medium text-slate-400">{t("loadingApplicationDetails")}</div>
         ) : (
           <div className="space-y-2 p-3">
-            <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4.5">
+            <Card padding='sm' variant="elevated"
+            className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4.5"
+            >
               <h4 className="text-[10px] font-black uppercase tracking-wider text-slate-800">{t("applicationSummary")}</h4>
               <div className="grid grid-cols-2 gap-3.5 text-xs font-bold text-slate-700">
                 <div>
@@ -408,11 +410,13 @@ export default function RtsCitizenViewDetailsDrawer({
                   )}
                 </div>
               </div>
-            </section>
+            </Card>
 
             {/* Reverted / Action Required Alert Card */}
             {isRevertedToCitizen && (
-              <section className="space-y-3 rounded-xl border border-orange-200 bg-gradient-to-r from-orange-50 via-white to-orange-50/50 p-4 shadow-sm">
+              <Card padding='sm' variant="elevated"
+                className="space-y-3 rounded-xl border border-orange-200 bg-gradient-to-r from-orange-50 via-white to-orange-50/50 p-4 shadow-sm"
+              >
                 <div className="flex items-start gap-2.5">
                   <div className="w-8 h-8 rounded-lg bg-orange-100 text-orange-700 flex items-center justify-center shrink-0 shadow-xs mt-0.5">
                     <AlertTriangle className="w-4 h-4" />
@@ -456,7 +460,7 @@ export default function RtsCitizenViewDetailsDrawer({
                     {t("editAndResubmit")}
                   </Button>
                 </div>
-              </section>
+              </Card>
             )}
 
             {/* Payment state is owned by /RTSPayment/status, not approval-officer metadata. */}
@@ -469,7 +473,9 @@ export default function RtsCitizenViewDetailsDrawer({
 
               if (!isFeeRequired) {
                 return (
-                  <section className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50 p-4 shadow-sm">
+                  <Card padding='sm' variant="elevated"
+                    className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50 p-4 shadow-sm"
+                  >
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-xs">
                         <CheckCircle2 className="h-4 w-4" />
@@ -479,12 +485,14 @@ export default function RtsCitizenViewDetailsDrawer({
                         <p className="text-[11px] font-medium text-emerald-700">{t("noGovernmentFeeRequired")}</p>
                       </div>
                     </div>
-                  </section>
+                  </Card>
                 );
               }
 
               return !isPaid ? (
-                <section className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50 p-4 shadow-sm">
+                <Card padding='sm' variant="elevated"
+                  className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50 p-4 shadow-sm"
+                >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-2.5">
                       <div className="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5">
@@ -520,9 +528,11 @@ export default function RtsCitizenViewDetailsDrawer({
                       </Button>
                     )}
                   </div>
-                </section>
+                </Card>
               ) : (
-                <section className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50 p-4 shadow-sm">
+                <Card padding='sm' variant="elevated"
+                  className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50 p-4 shadow-sm"
+                >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
                       <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
@@ -551,12 +561,14 @@ export default function RtsCitizenViewDetailsDrawer({
                       </Button>
                     )}
                   </div>
-                </section>
+                </Card>
               );
             })()}
 
             {normalizedStatus === "approved" && (!isCertRequired || certType === 0) && (
-              <section className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4 shadow-sm">
+              <Card padding='sm' variant="elevated"
+                className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4 shadow-sm"
+              >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                     <CheckCircle2 className="w-5 h-5" />
@@ -570,11 +582,13 @@ export default function RtsCitizenViewDetailsDrawer({
                     </p>
                   </div>
                 </div>
-              </section>
+              </Card>
             )}
 
             {shouldCheckCertificateAvailability && certificateAvailabilityForApplication?.status === "not-issued" && (
-              <section className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50 p-4 shadow-sm">
+              <Card padding='sm' variant="elevated"
+                className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50 p-4 shadow-sm"
+              >
                 <div className="flex items-start gap-2.5">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
                     <Clock className="h-4 w-4" />
@@ -588,11 +602,13 @@ export default function RtsCitizenViewDetailsDrawer({
                     </p>
                   </div>
                 </div>
-              </section>
+              </Card>
             )}
 
             {shouldCheckCertificateAvailability && certificateAvailabilityForApplication?.status === "unavailable" && (
-              <section className="rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 via-white to-rose-50/50 p-4 shadow-sm">
+              <Card padding='sm' variant="elevated"
+                className="rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 via-white to-rose-50/50 p-4 shadow-sm"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-start gap-2.5">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white shadow-xs">
@@ -613,11 +629,13 @@ export default function RtsCitizenViewDetailsDrawer({
                     {t("retryCertificateStatus")}
                   </Button>
                 </div>
-              </section>
+              </Card>
             )}
 
             {normalizedStatus === "approved" && isCertRequired && certType === 1 && certificateAvailabilityForApplication?.status === "issued" && (
-              <section className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4 shadow-sm space-y-2.5">
+              <Card padding='sm' variant="elevated"
+                className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4 shadow-sm space-y-2.5"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
@@ -643,11 +661,13 @@ export default function RtsCitizenViewDetailsDrawer({
                     {t("viewAndPrintCertificate")}
                   </Button>
                 </div>
-              </section>
+              </Card>
             )}
 
             {normalizedStatus === "approved" && isCertRequired && certType === 2 && certificateAvailabilityForApplication?.status === "issued" && (
-              <section className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4 shadow-sm space-y-2.5">
+              <Card padding='sm' variant="elevated"
+                className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4 shadow-sm space-y-2.5"
+              >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
@@ -680,11 +700,13 @@ export default function RtsCitizenViewDetailsDrawer({
                     {t("collectPhysicalCertificateNotice")}
                   </span>
                 </div>
-              </section>
+              </Card>
             )}
 
             {Boolean(resolvedDetail && resolvedDetail.approvalStages && resolvedDetail.approvalStages.length > 0) && (
-              <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4.5 shadow-sm">
+              <Card padding='sm' variant="elevated"
+                className="space-y-3 rounded-xl border border-slate-200 bg-white p-4.5 shadow-sm"
+              >
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <h4 className="flex items-center gap-2 text-xs font-bold uppercase text-slate-800">
                     <GitCommit className="h-4 w-4 text-blue-600" />
@@ -710,11 +732,11 @@ export default function RtsCitizenViewDetailsDrawer({
                     assignedToName: stage.assignedToName || undefined,
                   }))}
                 />
-              </section>
+              </Card>
             )}
 
             {documents.length > 0 && (
-              <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4.5 shadow-sm">
+              <Card padding='sm' variant="elevated" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4.5 shadow-sm">
                 <h4 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-xs font-bold uppercase text-slate-800">
                   <Paperclip className="h-4 w-4 text-blue-600" />
                   {t("uploadedDocuments", { count: documents.length })}
@@ -752,7 +774,7 @@ export default function RtsCitizenViewDetailsDrawer({
                     </div>
                   ))}
                 </div>
-              </section>
+              </Card>
             )}
 
 

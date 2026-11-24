@@ -18,9 +18,9 @@ import {
   CreditCard,
   ShieldCheck,
   AlertOctagon,
-  ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  ArrowUpDown,
   User,
   Phone,
 } from 'lucide-react';
@@ -86,6 +86,9 @@ interface RtsPaymentSettlementDashboardProps {
   initialPaymentStatuses: RTSPaymentStatusLookup[];
 }
 
+type SortDirection = 'asc' | 'desc';
+type SettlementBackendSortBy = 'BaseAmount' | 'TotalAmount' | 'ReceiptDate' | 'CreatedDate';
+
 export interface SettlementRouteFilters {
   tab: string;
   mode: string;
@@ -94,47 +97,15 @@ export interface SettlementRouteFilters {
   search: string;
   fromDate: string;
   toDate: string;
+  sortBy?: SettlementBackendSortBy;
+  sortOrder: SortDirection;
   clearedToday: boolean;
   pageNumber: number;
   pageSize: number;
 }
 
-type SettlementSortKey =
-  | 'applicationNo'
-  | 'citizenName'
-  | 'serviceName'
-  | 'paymentMode'
-  | 'instrumentNo'
-  | 'totalAmount'
-  | 'paymentStatus'
-  | 'receiptNo';
-
-type SortDirection = 'asc' | 'desc';
 type SettlementTableRow = PendingClearanceItem & Record<string, unknown>;
 type SettlementTableTab = 'ALL' | 'PENDING_CLEARANCE' | 'ONLINE' | 'SUCCESS' | 'BOUNCED' | 'CANCELLED';
-
-function sortSettlementItems(
-  source: PendingClearanceItem[],
-  sortKey: SettlementSortKey | null,
-  sortDirection: SortDirection,
-): PendingClearanceItem[] {
-  if (!sortKey) return source;
-
-  return [...source].sort((a, b) => {
-    const valA = a[sortKey];
-    const valB = b[sortKey];
-
-    if (sortKey === 'totalAmount') {
-      const numA = Number(valA) || 0;
-      const numB = Number(valB) || 0;
-      return sortDirection === 'asc' ? numA - numB : numB - numA;
-    }
-
-    const strA = (valA ?? '').toString().toLowerCase();
-    const strB = (valB ?? '').toString().toLowerCase();
-    return sortDirection === 'asc' ? strA.localeCompare(strB) : strB.localeCompare(strA);
-  });
-}
 
 export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboardProps> = ({
   locale,
@@ -181,19 +152,8 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
   const searchNavigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sorting States
-  const [sortKey, setSortKey] = useState<SettlementSortKey | null>('applicationNo');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
-
-  const handleSort = useCallback((key: SettlementSortKey) => {
-    setSortKey((prevKey) => {
-      if (prevKey === key) {
-        setSortDirection((prevDir) => (prevDir === 'asc' ? 'desc' : 'asc'));
-        return key;
-      }
-      setSortDirection('asc');
-      return key;
-    });
-  }, []);
+  const [sortBy, setSortBy] = useState<SettlementBackendSortBy | undefined>(initialFilters.sortBy);
+  const [sortDirection, setSortDirection] = useState<SortDirection>(initialFilters.sortOrder);
 
   // Lookup data
   const [banks, setBanks] = useState<RTSBankLookup[]>(initialBanks);
@@ -275,6 +235,8 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     setSearchText(initialFilters.search);
     setFromDate(initialFilters.fromDate);
     setToDate(initialFilters.toDate);
+    setSortBy(initialFilters.sortBy);
+    setSortDirection(initialFilters.sortOrder);
     setIsClearedTodayQuickFilter(initialFilters.clearedToday);
   }, [initialBanks, initialFilters, initialPaymentModes, initialPaymentStatuses, initialPayments, initialStats]);
 
@@ -288,6 +250,8 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
       search: searchText.trim(),
       fromDate,
       toDate,
+      sortBy,
+      sortOrder: sortDirection,
       clearedToday: isClearedTodayQuickFilter,
       pageNumber,
       pageSize,
@@ -302,13 +266,24 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     if (nextFilters.search) params.set('search', nextFilters.search);
     if (nextFilters.fromDate) params.set('fromDate', nextFilters.fromDate);
     if (nextFilters.toDate) params.set('toDate', nextFilters.toDate);
+    if (nextFilters.sortBy) params.set('sortBy', nextFilters.sortBy);
+    if (nextFilters.sortOrder === 'desc') params.set('sortOrder', nextFilters.sortOrder);
     if (nextFilters.clearedToday) params.set('clearedToday', '1');
     if (nextFilters.pageNumber > 1) params.set('pageNumber', String(nextFilters.pageNumber));
     if (nextFilters.pageSize !== 10) params.set('pageSize', String(nextFilters.pageSize));
 
     const href = params.size ? `${pathname}?${params.toString()}` : pathname;
     startTransition(() => router.push(href));
-  }, [activeTab, fromDate, initialFilters, isClearedTodayQuickFilter, pageNumber, pageSize, pathname, router, searchText, selectedBankName, selectedMode, selectedStatus, startTransition, toDate]);
+  }, [activeTab, fromDate, initialFilters, isClearedTodayQuickFilter, pageNumber, pageSize, pathname, router, searchText, selectedBankName, selectedMode, selectedStatus, sortBy, sortDirection, startTransition, toDate]);
+
+  const handleServerSort = useCallback((nextSortBy: SettlementBackendSortBy) => {
+    const nextDirection: SortDirection = sortBy === nextSortBy && sortDirection === 'asc' ? 'desc' : 'asc';
+
+    setSortBy(nextSortBy);
+    setSortDirection(nextDirection);
+    setPageNumber(1);
+    navigateToFilters({ sortBy: nextSortBy, sortOrder: nextDirection, pageNumber: 1 });
+  }, [navigateToFilters, sortBy, sortDirection]);
 
   useEffect(() => () => {
     if (searchNavigationTimer.current) clearTimeout(searchNavigationTimer.current);
@@ -433,9 +408,22 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     setSelectedBankName('ALL');
     setFromDate('');
     setToDate('');
+    setSortBy(undefined);
+    setSortDirection('asc');
     setIsClearedTodayQuickFilter(false);
     setPageNumber(1);
-    navigateToFilters({ mode: 'ALL', status: tabStatusCode ?? 'ALL', bank: 'ALL', search: '', fromDate: '', toDate: '', clearedToday: false, pageNumber: 1 });
+    navigateToFilters({
+      mode: 'ALL',
+      status: tabStatusCode ?? 'ALL',
+      bank: 'ALL',
+      search: '',
+      fromDate: '',
+      toDate: '',
+      sortBy: undefined,
+      sortOrder: 'asc',
+      clearedToday: false,
+      pageNumber: 1,
+    });
   };
 
   // 1. Handle Approve Modal
@@ -672,7 +660,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     setIsExporting(true);
     try {
       const exportData = scope === 'page'
-        ? sortedItems
+        ? items
         : await getAllSettlementPaymentsForExportAction({
           tab: activeTab,
           mode: selectedMode,
@@ -681,6 +669,8 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
           search: searchText,
           fromDate,
           toDate,
+          sortBy,
+          sortOrder: sortDirection,
         });
 
       if (!Array.isArray(exportData) && !exportData.success) {
@@ -688,9 +678,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
         return;
       }
 
-      const orderedExportData = Array.isArray(exportData)
-        ? exportData
-        : sortSettlementItems(exportData.items, sortKey, sortDirection);
+      const orderedExportData = Array.isArray(exportData) ? exportData : exportData.items;
 
       if (orderedExportData.length === 0) {
         toast.warning(t('paymentSettlement.table.empty'));
@@ -821,35 +809,31 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     [stats, t]
   );
 
-  const sortedItems = useMemo(
-    () => sortSettlementItems(items, sortKey, sortDirection),
-    [items, sortKey, sortDirection],
-  );
+  const renderServerSortableHeader = useCallback((
+    label: string,
+    backendSortBy: SettlementBackendSortBy,
+    align: 'left' | 'center' | 'right' = 'left',
+  ) => {
+    const isActive = sortBy === backendSortBy;
+    const Icon = !isActive ? ArrowUpDown : sortDirection === 'desc' ? ArrowDown : ArrowUp;
 
-  const renderSortableHeader = useCallback(
-    (key: SettlementSortKey, label: string, align: 'left' | 'center' | 'right' = 'left') => {
-      const isActive = sortKey === key;
-      const Icon = !isActive ? ArrowUpDown : sortDirection === 'asc' ? ArrowUp : ArrowDown;
-
-      return (
-        <button
-          type="button"
-          onClick={() => handleSort(key)}
-          className={`group inline-flex items-center gap-1.5 rounded px-1 py-0.5 text-inherit transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/80 ${align === 'center' ? 'mx-auto' : align === 'right' ? 'ml-auto' : ''
-            }`}
-          title={`${label} द्वारे क्रमवारी लावा`}
-        >
-          <span>{label}</span>
-          <Icon
-            aria-hidden
-            className={`h-3 w-3 shrink-0 ${isActive ? 'opacity-100 text-amber-300' : 'opacity-60 group-hover:opacity-100'
-              }`}
-          />
-        </button>
-      );
-    },
-    [sortKey, sortDirection, handleSort]
-  );
+    return (
+      <button
+        type="button"
+        onClick={() => handleServerSort(backendSortBy)}
+        className={`group inline-flex items-center gap-1.5 rounded px-1 py-0.5 text-inherit transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/80 ${
+          align === 'center' ? 'mx-auto' : align === 'right' ? 'ml-auto' : ''
+        }`}
+        title={label}
+      >
+        <span>{label}</span>
+        <Icon
+          aria-hidden
+          className={`h-3 w-3 shrink-0 ${isActive ? 'opacity-100 text-amber-300' : 'opacity-60 group-hover:opacity-100'}`}
+        />
+      </button>
+    );
+  }, [handleServerSort, sortBy, sortDirection]);
 
   const renderSettlementActions = (item: SettlementTableRow) => {
     const status = item.paymentStatus?.toUpperCase();
@@ -1033,7 +1017,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     },
     {
       key: 'applicationNo',
-      label: renderSortableHeader('applicationNo', t('paymentSettlement.table.applicationNo')),
+      label: t('paymentSettlement.table.applicationNo'),
       headerClassName: '!text-white',
       cellClassName: '!px-4 !py-3.5',
       render: (_, item) => (
@@ -1048,7 +1032,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     },
     {
       key: 'citizenName',
-      label: renderSortableHeader('citizenName', t('paymentSettlement.table.applicantNameAndMobile')),
+      label: t('paymentSettlement.table.applicantNameAndMobile'),
       headerClassName: '!text-white',
       cellClassName: '!px-4 !py-3.5',
       render: (_, item) => (
@@ -1060,7 +1044,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     },
     {
       key: 'serviceName',
-      label: renderSortableHeader('serviceName', t('paymentSettlement.table.service')),
+      label: t('paymentSettlement.table.service'),
       headerClassName: '!text-white',
       cellClassName: '!px-4 !py-3.5',
       render: (_, item) => {
@@ -1083,7 +1067,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     },
     {
       key: 'paymentMode',
-      label: renderSortableHeader('paymentMode', t('paymentSettlement.table.mode')),
+      label: t('paymentSettlement.table.mode'),
       align: 'center',
       width: '8.75rem',
       headerClassName: '!min-w-[140px] !text-white',
@@ -1106,7 +1090,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     },
     {
       key: 'instrumentNo',
-      label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.instrument')),
+      label: t('paymentSettlement.table.instrument'),
       headerClassName: '!text-white',
       cellClassName: '!px-4 !py-3.5',
       render: (_, item) => {
@@ -1125,7 +1109,11 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     },
     {
       key: 'totalAmount',
-      label: renderSortableHeader('totalAmount', t('paymentSettlement.table.amount'), 'right'),
+      label: renderServerSortableHeader(
+        t('paymentSettlement.table.amount'),
+        activeTab === 'ONLINE' ? 'TotalAmount' : 'BaseAmount',
+        'right',
+      ),
       align: "center",
       headerClassName: '!text-white',
       cellClassName: '!px-4 !py-3.5 font-mono text-[13px] font-bold text-slate-900',
@@ -1133,7 +1121,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     },
     {
       key: 'paymentStatus',
-      label: renderSortableHeader('paymentStatus', t('paymentSettlement.table.status'), 'center'),
+      label: t('paymentSettlement.table.status'),
       align: 'center',
       width: '8.75rem',
       headerClassName: '!min-w-[140px] !text-white',
@@ -1161,23 +1149,13 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     },
     {
       key: 'receiptNo',
-      label: renderSortableHeader('receiptNo', t('paymentSettlement.table.receiptNo'), 'center'),
+      label: renderServerSortableHeader(t('paymentSettlement.table.receiptNo'), 'ReceiptDate', 'center'),
       align: "left",
       headerClassName: '!text-white',
       cellClassName: '!px-4 !py-3.5 font-mono',
       render: (_, item) => item.receiptNo ? (
         <div>
-          <Button
-            type="button"
-            onClick={() => handleOpenReceipt(item)}
-            disabled={loadingReceiptId === item.transactionId}
-            variant="ghost"
-            size="xs"
-            className="!h-auto !p-0 !font-bold text-orange-600 hover:!underline"
-            title={t('paymentSettlement.buttons.viewReceipt')}
-          >
-            {item.receiptNo}
-          </Button>
+          <p className="!h-auto !p-0 !font-bold text-orange-600 hover:!underline">{item.receiptNo}</p>
           {item.receiptDate && <div className="text-[10px] text-slate-400">{new Date(item.receiptDate).toLocaleDateString(displayLocale)}</div>}
         </div>
       ) : <span className="text-slate-400">-</span>,
@@ -1214,7 +1192,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
 
   const gatewayOrderColumn: Column<SettlementTableRow> = {
     key: 'instrumentNo',
-    label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.gatewayOrderNo')),
+    label: renderServerSortableHeader(t('paymentSettlement.table.gatewayOrderNo'), 'CreatedDate'),
     headerClassName: '!text-white',
     cellClassName: '!px-4 !py-3.5',
     render: (_, item) => {
@@ -1234,7 +1212,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
 
   const clearanceReferenceColumn: Column<SettlementTableRow> = {
     key: 'instrumentNo',
-    label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.clearanceInfo')),
+    label: t('paymentSettlement.table.clearanceInfo'),
     headerClassName: '!text-white',
     cellClassName: '!px-4 !py-3.5',
     render: (_, item) => {
@@ -1251,17 +1229,17 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
 
   const rejectionReasonColumn: Column<SettlementTableRow> = {
     key: 'instrumentNo',
-    label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.rejectionInfo')),
+    label: t('paymentSettlement.table.rejectionInfo'),
     headerClassName: '!text-white',
     cellClassName: '!px-4 !py-3.5',
     render: (_, item) => item.failureReason ? (
-      <div className="max-w-[180px] text-[11px] font-medium text-rose-700">{item.failureReason}</div>
+      <div className="max-w-[180px] text-sm font-medium text-rose-700">{item.failureReason}</div>
     ) : <span className="text-slate-400">-</span>,
   };
 
   const cancellationReasonColumn: Column<SettlementTableRow> = {
     key: 'instrumentNo',
-    label: renderSortableHeader('instrumentNo', t('paymentSettlement.table.cancellationInfo')),
+    label: t('paymentSettlement.table.cancellationInfo'),
     headerClassName: '!text-white',
     cellClassName: '!px-4 !py-3.5',
     render: (_, item) => item.cancellationReason ? (
@@ -1274,7 +1252,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     PENDING_CLEARANCE: [...commonSettlementColumns, instrumentColumn, amountColumn, statusColumn, receiptColumn],
     ONLINE: [...commonSettlementColumns.map((column) => column.key === 'citizenName' ? onlineApplicantColumn : column), gatewayOrderColumn, amountColumn, statusColumn],
     SUCCESS: [...commonSettlementColumns, clearanceReferenceColumn, amountColumn, statusColumn, receiptColumn],
-    BOUNCED: [...commonSettlementColumns, rejectionReasonColumn, amountColumn, statusColumn, receiptColumn],
+    BOUNCED: [...commonSettlementColumns, amountColumn, statusColumn, receiptColumn, rejectionReasonColumn],
     CANCELLED: [...commonSettlementColumns, cancellationReasonColumn, amountColumn, statusColumn, receiptColumn],
   };
   const activeSettlementTab: SettlementTableTab = (Object.prototype.hasOwnProperty.call(settlementColumnsMap, activeTab)
@@ -1341,7 +1319,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
 
           <RtsExportDropdown
             onExport={handleExportSettlement}
-            currentPageCount={sortedItems.length}
+            currentPageCount={items.length}
             totalFilteredCount={totalCount}
             isLoading={isExporting}
             buttonLabel={t('reportsCenter.export.button')}
@@ -1598,7 +1576,7 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
         {/* 4. Transactions Data Table - Signature RTS Akola #0A3275 Header with Column Sorting */}
         <MasterTable<SettlementTableRow>
           columns={settlementColumns}
-          data={sortedItems as SettlementTableRow[]}
+          data={items as SettlementTableRow[]}
           loading={isPending}
           getRowKey={(row) => row.transactionId}
           renderActions={activeSettlementActions}
