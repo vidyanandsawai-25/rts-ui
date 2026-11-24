@@ -381,7 +381,7 @@ export default function RtsCitizenViewDetailsDrawer({
         ) : (
           <div className="space-y-2 p-3">
             <Card padding='sm' variant="elevated"
-            className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4.5"
+            className="space-y-3 rounded-xl border border-slate-200 bg-slate-50"
             >
               <h4 className="text-[10px] font-black uppercase tracking-wider text-slate-800">{t("applicationSummary")}</h4>
               <div className="grid grid-cols-2 gap-3.5 text-xs font-bold text-slate-700">
@@ -415,7 +415,7 @@ export default function RtsCitizenViewDetailsDrawer({
             {/* Reverted / Action Required Alert Card */}
             {isRevertedToCitizen && (
               <Card padding='sm' variant="elevated"
-                className="space-y-3 rounded-xl border border-orange-200 bg-gradient-to-r from-orange-50 via-white to-orange-50/50 p-4 shadow-sm"
+                className="space-y-3 rounded-xl border border-orange-200 bg-gradient-to-r from-orange-50 via-white to-orange-50/50"
               >
                 <div className="flex items-start gap-2.5">
                   <div className="w-8 h-8 rounded-lg bg-orange-100 text-orange-700 flex items-center justify-center shrink-0 shadow-xs mt-0.5">
@@ -474,7 +474,7 @@ export default function RtsCitizenViewDetailsDrawer({
               if (!isFeeRequired) {
                 return (
                   <Card padding='sm' variant="elevated"
-                    className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50 p-4 shadow-sm"
+                    className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50"
                   >
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-xs">
@@ -491,7 +491,7 @@ export default function RtsCitizenViewDetailsDrawer({
 
               return !isPaid ? (
                 <Card padding='sm' variant="elevated"
-                  className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50 p-4 shadow-sm"
+                  className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-2.5">
@@ -531,7 +531,7 @@ export default function RtsCitizenViewDetailsDrawer({
                 </Card>
               ) : (
                 <Card padding='sm' variant="elevated"
-                  className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50 p-4 shadow-sm"
+                  className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
@@ -567,7 +567,7 @@ export default function RtsCitizenViewDetailsDrawer({
 
             {normalizedStatus === "approved" && (!isCertRequired || certType === 0) && (
               <Card padding='sm' variant="elevated"
-                className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4 shadow-sm"
+                className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
@@ -587,7 +587,7 @@ export default function RtsCitizenViewDetailsDrawer({
 
             {shouldCheckCertificateAvailability && certificateAvailabilityForApplication?.status === "not-issued" && (
               <Card padding='sm' variant="elevated"
-                className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50 p-4 shadow-sm"
+                className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50"
               >
                 <div className="flex items-start gap-2.5">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
@@ -607,7 +607,7 @@ export default function RtsCitizenViewDetailsDrawer({
 
             {shouldCheckCertificateAvailability && certificateAvailabilityForApplication?.status === "unavailable" && (
               <Card padding='sm' variant="elevated"
-                className="rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 via-white to-rose-50/50 p-4 shadow-sm"
+                className="rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 via-white to-rose-50/50"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-start gap-2.5">
@@ -634,7 +634,7 @@ export default function RtsCitizenViewDetailsDrawer({
 
             {normalizedStatus === "approved" && isCertRequired && certType === 1 && certificateAvailabilityForApplication?.status === "issued" && (
               <Card padding='sm' variant="elevated"
-                className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4 shadow-sm space-y-2.5"
+                className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 space-y-2.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
@@ -666,7 +666,7 @@ export default function RtsCitizenViewDetailsDrawer({
 
             {normalizedStatus === "approved" && isCertRequired && certType === 2 && certificateAvailabilityForApplication?.status === "issued" && (
               <Card padding='sm' variant="elevated"
-                className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4 shadow-sm space-y-2.5"
+                className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-teal-50 space-y-2.5"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
@@ -705,7 +705,7 @@ export default function RtsCitizenViewDetailsDrawer({
 
             {Boolean(resolvedDetail && resolvedDetail.approvalStages && resolvedDetail.approvalStages.length > 0) && (
               <Card padding='sm' variant="elevated"
-                className="space-y-3 rounded-xl border border-slate-200 bg-white p-4.5 shadow-sm"
+                className="space-y-3 rounded-xl border border-slate-200 bg-white"
               >
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <h4 className="flex items-center gap-2 text-xs font-bold uppercase text-slate-800">
@@ -736,25 +736,25 @@ export default function RtsCitizenViewDetailsDrawer({
             )}
 
             {documents.length > 0 && (
-              <Card padding='sm' variant="elevated" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4.5 shadow-sm">
+              <Card padding='sm' variant="elevated" className="space-y-3 rounded-xl border border-slate-200 bg-white">
                 <h4 className="flex items-center gap-2 border-b border-slate-100 pb-2 text-xs font-bold uppercase text-slate-800">
                   <Paperclip className="h-4 w-4 text-blue-600" />
                   {t("uploadedDocuments", { count: documents.length })}
                 </h4>
                 <div className="space-y-2.5">
                   {documents.map((document) => (
-                    <div key={document.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-xs">
-                      <div className="flex min-w-0 flex-1 items-center gap-3 pr-2">
+                    <div key={document.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600">
                           <FileText className="h-4 w-4" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="truncate font-bold text-slate-800" title={document.label}>{document.label}</div>
+                          <div className="break-words font-bold leading-5 text-slate-800 sm:truncate" title={document.label}>{document.label}</div>
                           <div className="text-[10px] font-medium text-slate-400">{document.size}</div>
                         </div>
                       </div>
                       {document.guid && (
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex shrink-0 items-center justify-end gap-2 self-end sm:self-auto">
                           <ViewButton
                             size="xs"
                             onClick={() => setViewingDoc({

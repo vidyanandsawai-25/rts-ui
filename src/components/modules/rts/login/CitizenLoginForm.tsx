@@ -537,7 +537,7 @@ export function CitizenLoginForm({ locale, ulbData }: CitizenLoginFormProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex min-h-screen flex-col items-center justify-center overflow-auto bg-gradient-to-br from-slate-100 via-cyan-100 to-blue-100 px-4 py-10"
+      className="fixed inset-0 z-50 flex min-h-screen flex-col items-center justify-center overflow-auto bg-gradient-to-br from-slate-100 via-cyan-100 to-blue-100 px-3 py-4 sm:px-4 sm:py-10"
       style={backgroundStyle}
     >
       <Button
@@ -546,36 +546,36 @@ export function CitizenLoginForm({ locale, ulbData }: CitizenLoginFormProps) {
         variant="secondary"
         size="sm"
         icon={ArrowLeft}
-        className="absolute top-4 left-4 sm:top-5 sm:left-6 z-50 rounded-xl bg-white/90 px-3.5 font-bold text-slate-700 shadow-md backdrop-blur hover:bg-slate-50"
+        className="absolute top-3 left-3 z-50 rounded-xl bg-white/90 px-3 py-1.5 font-bold text-slate-700 shadow-md backdrop-blur hover:bg-slate-50 sm:top-5 sm:left-6 sm:px-3.5 sm:py-2"
       >
         {locale === 'mr' ? 'मागे' : locale === 'hi' ? 'पीछे' : 'Back'}
       </Button>
 
       <div className="w-full max-w-md my-auto">
         <Card className="overflow-hidden rounded-2xl border border-white/40 bg-white/80 shadow-2xl backdrop-blur-md transition-all duration-500 ease-in-out">
-          <CardHeader className="flex flex-col items-center space-y-1 pb-2 pt-8 text-center">
-            <div className="relative mb-6 drop-shadow-lg transition-transform duration-300 hover:scale-105">
-              <div className="relative flex h-28 w-24 items-center justify-center">
+          <CardHeader className="flex flex-col items-center space-y-1 pb-1 pt-5 text-center sm:pb-2 sm:pt-8">
+            <div className="relative mb-3 drop-shadow-lg transition-transform duration-300 hover:scale-105 sm:mb-6">
+              <div className="relative flex h-20 w-20 items-center justify-center sm:h-28 sm:w-24">
                 {logoSrc ? (
                   <LoginFormCouncilLogo key={logoSrc} logoSrc={logoSrc} title={title} />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center rounded-xl border border-cyan-200/60 bg-cyan-50/80 text-cyan-600" aria-hidden>
-                    <Landmark className="h-14 w-14 opacity-90" strokeWidth={1.25} />
+                    <Landmark className="h-10 w-10 opacity-90 sm:h-14 sm:w-14" strokeWidth={1.25} />
                   </div>
                 )}
               </div>
             </div>
 
-            {title ? <h1 className="text-2xl font-bold tracking-tight text-gray-900 leading-tight">{title}</h1> : null}
-            {subTitle ? <p className="text-lg font-medium text-gray-600">{subTitle}</p> : null}
+            {title ? <h1 className="text-xl font-bold leading-tight tracking-tight text-gray-900 sm:text-2xl">{title}</h1> : null}
+            {subTitle ? <p className="text-base font-medium text-gray-600 sm:text-lg">{subTitle}</p> : null}
 
-            <div className="flex w-full items-center justify-center gap-2 py-4">
+            <div className="flex w-full items-center justify-center gap-2 py-2.5 sm:py-4">
               <div className="h-[1px] w-16 bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent" />
               <div className="h-1.5 w-1.5 rounded-full bg-cyan-500 shadow-[0_0_8px_rgba(6,182,212,0.6)]" />
               <div className="h-[1px] w-16 bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent" />
             </div>
 
-            <div className="pt-1 text-sm font-bold uppercase tracking-[0.2em] text-cyan-600">
+            <div className="pt-0.5 text-xs font-bold uppercase tracking-[0.2em] text-cyan-600 sm:pt-1 sm:text-sm">
               {step === 'phone'
                 ? t('phone.welcome')
                 : step === 'properties' || step === 'verified-properties'
@@ -584,7 +584,7 @@ export function CitizenLoginForm({ locale, ulbData }: CitizenLoginFormProps) {
             </div>
           </CardHeader>
 
-          <CardContent className="space-y-6 px-6 sm:px-8 pb-10 pt-4">
+          <CardContent className="space-y-4 px-4 pb-6 pt-3 sm:space-y-6 sm:px-8 sm:pb-10 sm:pt-4">
             {error && (
               <div className="w-full">
                 <ValidationMessage type="error" message={error} visible className="!mt-0 w-full justify-center rounded-lg px-3 py-3 text-center text-sm font-medium [&_svg]:shrink-0" />
@@ -597,14 +597,14 @@ export function CitizenLoginForm({ locale, ulbData }: CitizenLoginFormProps) {
             )}
 
             {step === 'phone' && (
-              <div className="space-y-5">
+              <div className="space-y-4 sm:space-y-5">
                 <div className="flex items-end justify-center gap-2 border-b border-gray-200 pb-0.5">
                   {(['upic', 'property', 'mobile'] as LoginMethod[]).map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => handleMethodChange(m)}
-                      className={`relative px-4 py-2 text-xs font-semibold rounded-t-md transition-colors cursor-pointer ${method === m ? 'bg-cyan-600 text-white shadow' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                      className={`relative whitespace-nowrap rounded-t-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer sm:px-4 sm:py-2 ${method === m ? 'bg-cyan-600 text-white shadow' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
                     >
                       {t(`phone.tab${m.charAt(0).toUpperCase() + m.slice(1)}`)}
                       {method === m && <span className="absolute left-1/2 -bottom-2 -translate-x-1/2 w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[6px] border-t-cyan-600" />}
@@ -612,11 +612,11 @@ export function CitizenLoginForm({ locale, ulbData }: CitizenLoginFormProps) {
                   ))}
                 </div>
 
-                <div className="bg-cyan-500/10 text-cyan-700 border-l-4 border-cyan-500 text-center font-medium rounded-r-md py-2.5 px-3 text-sm">
+                <div className="rounded-r-md border-l-4 border-cyan-500 bg-cyan-500/10 px-3 py-2 text-center text-xs font-medium text-cyan-700 sm:py-2.5 sm:text-sm">
                   {t(`phone.helper${method.charAt(0).toUpperCase() + method.slice(1)}`)}
                 </div>
 
-                <form onSubmit={handleSearchAndSendOtp} className="space-y-4">
+                <form onSubmit={handleSearchAndSendOtp} className="space-y-3 sm:space-y-4">
                   {method === 'upic' && (
                     <Input label={t('phone.upicLabel')} placeholder={t('phone.upicPh')} value={upicId} onChange={(e) => setUpicId(e.target.value.toUpperCase())} className={citizenLoginInputClass} fullWidth />
                   )}

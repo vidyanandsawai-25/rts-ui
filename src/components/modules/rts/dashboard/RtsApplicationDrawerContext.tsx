@@ -225,15 +225,14 @@ function ApplicationDrawerContent({ record, data, onOpenApplication, onOpenDocum
                   key={doc.id}
                   className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 transition hover:border-blue-200"
                 >
-                  <div className="flex min-w-0 items-center justify-between gap-3">
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600">
                         <FileText className="h-5 w-5" />
                       </div>
 
                       <div className="min-w-0 flex-1">
                         <div
-                          className="truncate text-[13px] font-bold text-slate-800"
+                          className="break-words text-[13px] font-bold leading-5 text-slate-800 sm:truncate"
                           title={doc.label}
                         >
                           {doc.label}
@@ -244,7 +243,7 @@ function ApplicationDrawerContent({ record, data, onOpenApplication, onOpenDocum
                       </div>
                     </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 items-center justify-end gap-2 self-end">
                     <ViewButton
                       size="xs"
                       onClick={() => onOpenDocument(doc.guid)}
@@ -267,7 +266,6 @@ function ApplicationDrawerContent({ record, data, onOpenApplication, onOpenDocum
                     >
                       {tProcess('download')}
                     </Button>
-                  </div>
                   </div>
                   {doc.locationMetadata && (
                     <button
