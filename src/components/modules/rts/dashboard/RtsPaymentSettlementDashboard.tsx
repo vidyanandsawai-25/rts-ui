@@ -408,22 +408,9 @@ export const RtsPaymentSettlementDashboard: React.FC<RtsPaymentSettlementDashboa
     setSelectedBankName('ALL');
     setFromDate('');
     setToDate('');
-    setSortBy(undefined);
-    setSortDirection('asc');
     setIsClearedTodayQuickFilter(false);
     setPageNumber(1);
-    navigateToFilters({
-      mode: 'ALL',
-      status: tabStatusCode ?? 'ALL',
-      bank: 'ALL',
-      search: '',
-      fromDate: '',
-      toDate: '',
-      sortBy: undefined,
-      sortOrder: 'asc',
-      clearedToday: false,
-      pageNumber: 1,
-    });
+    navigateToFilters({ mode: 'ALL', status: tabStatusCode ?? 'ALL', bank: 'ALL', search: '', fromDate: '', toDate: '', clearedToday: false, pageNumber: 1 });
   };
 
   // 1. Handle Approve Modal
