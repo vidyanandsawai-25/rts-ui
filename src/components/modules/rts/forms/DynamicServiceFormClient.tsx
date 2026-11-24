@@ -198,6 +198,8 @@ export default function DynamicServiceFormClient({
     useState<PaymentReceiptResult | null>(null);
 
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
+  const mobileSectionNavRef = useRef<HTMLDivElement | null>(null);
+  const mobileSectionButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const isScrollingProgrammatically = useRef(false);
@@ -424,7 +426,26 @@ export default function DynamicServiceFormClient({
 
   useEffect(() => {
     sectionRefs.current = sectionRefs.current.slice(0, sections.length);
+    mobileSectionButtonRefs.current = mobileSectionButtonRefs.current.slice(0, sections.length);
   }, [sections.length]);
+
+  // Keep the active mobile section chip visible while the citizen scrolls the
+  // form. This scrolls only the horizontal chip strip, never the form itself.
+  useEffect(() => {
+    const nav = mobileSectionNavRef.current;
+    const activeButton = mobileSectionButtonRefs.current[activeSection];
+    if (!nav || !activeButton) return;
+
+    const navBounds = nav.getBoundingClientRect();
+    const buttonBounds = activeButton.getBoundingClientRect();
+    const targetLeft = nav.scrollLeft + (buttonBounds.left - navBounds.left) -
+      (nav.clientWidth - buttonBounds.width) / 2;
+
+    nav.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: 'smooth',
+    });
+  }, [activeSection, sections.length]);
 
   const serviceTitle =
     serviceTitleFromServer || steps[0]?.title?.[language] || steps[0]?.title?.en || 'Service';
@@ -2026,12 +2047,12 @@ export default function DynamicServiceFormClient({
           darkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'
         } border-b shadow-md z-10`}
       >
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-3">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4 flex-shrink-0">
+        <div className="w-full px-3 py-2 sm:px-6 sm:py-3 lg:px-8">
+          <div className="flex items-center justify-between gap-2 sm:gap-4">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
               <button
                 onClick={handleBack}
-                className={`inline-flex items-center px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${
+                className={`inline-flex items-center rounded-lg border px-2.5 py-2 text-sm font-medium transition-colors sm:px-3 ${
                   darkMode
                     ? 'border-gray-600 hover:bg-gray-700 text-white'
                     : 'border-gray-300 hover:bg-gray-50 text-gray-700 bg-white'
@@ -2042,12 +2063,12 @@ export default function DynamicServiceFormClient({
               </button>
             </div>
 
-            <div className="flex-1 min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center justify-center">
-                <div className="flex items-center gap-3 w-full max-w-xl">
+                <div className="flex w-full max-w-xl items-center gap-2 sm:gap-3">
                   <div className={`h-px flex-1 ${darkMode ? 'bg-gray-700' : 'bg-gray-200'}`} />
                   <h1
-                    className={`text-sm sm:text-lg font-semibold whitespace-nowrap ${
+                    className={`truncate text-base font-semibold sm:text-lg ${
                       darkMode ? 'text-white' : 'text-gray-800'
                     }`}
                   >
@@ -2056,38 +2077,44 @@ export default function DynamicServiceFormClient({
                   <div className={`h-px flex-1 ${darkMode ? 'bg-gray-700' : 'bg-gray-200'}`} />
                 </div>
               </div>
-
-              <div className="md:hidden mt-3">
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {sections.map((section: any, index: number) => {
-                    const isActive = index === activeSection;
-                    const isComplete = isSectionComplete(index);
-                    const isErr = hasAttemptedSubmit && !isComplete;
-
-                    return (
-                      <button
-                        key={`${section.id}-${index}`}
-                        onClick={() => scrollToSection(index)}
-                        className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all
-                          ${
-                            isActive
-                              ? 'bg-teal-600 text-white border-teal-600'
-                              : isErr
-                                ? 'bg-red-50 text-red-700 border-red-300'
-                                : darkMode
-                                  ? 'bg-gray-700 text-gray-100 border-gray-600'
-                                  : 'bg-white text-gray-700 border-gray-200'
-                          }`}
-                      >
-                        {section.title?.[language] || section.title?.en}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
             </div>
 
-            <div className="w-[56px]" />
+            <div className="hidden w-[56px] sm:block" aria-hidden />
+          </div>
+
+          <div className="mt-2 md:hidden">
+            <div
+              ref={mobileSectionNavRef}
+              className="flex items-center gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {sections.map((section: any, index: number) => {
+                const isActive = index === activeSection;
+                const isComplete = isSectionComplete(index);
+                const isErr = hasAttemptedSubmit && !isComplete;
+
+                return (
+                  <button
+                    key={`${section.id}-${index}`}
+                    ref={(element) => {
+                      mobileSectionButtonRefs.current[index] = element;
+                    }}
+                    onClick={() => scrollToSection(index)}
+                    aria-current={isActive ? 'step' : undefined}
+                    className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
+                      isActive
+                        ? 'border-teal-600 bg-teal-600 text-white'
+                        : isErr
+                          ? 'border-red-300 bg-red-50 text-red-700'
+                          : darkMode
+                            ? 'border-gray-600 bg-gray-700 text-gray-100'
+                            : 'border-gray-200 bg-white text-gray-700'
+                    }`}
+                  >
+                    {section.title?.[language] || section.title?.en}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

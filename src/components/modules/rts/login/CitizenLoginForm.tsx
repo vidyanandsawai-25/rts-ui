@@ -3,7 +3,7 @@
 import React, { useState, useTransition, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Input, Button, ValidationMessage, Card, CardHeader, CardContent } from '@/components/common';
+import { Input, Button, ValidationMessage, Card, CardHeader, CardContent, SearchSelect } from '@/components/common';
 import {
   sendCitizenOtpAction,
   searchCitizenPropertiesAction,
@@ -144,8 +144,18 @@ export function CitizenLoginForm({ locale, ulbData }: CitizenLoginFormProps) {
 
   const ulb = ulbData;
   const logoSrc = (ulb?.logoUrl || ulb?.ulbLogo || '').trim();
+  const backgroundSrc = (ulb?.ulbBackground || '').trim();
   const title = (ulbData?.ulbName ?? '').trim();
   const subTitle = (ulbData?.ulbNameLocal ?? '').trim();
+  const backgroundStyle = backgroundSrc
+    ? {
+        backgroundImage: `url(${backgroundSrc})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }
+    : undefined;
+  const citizenLoginInputClass =
+    'rounded-xl border-gray-300 bg-gray-100 py-2.5 text-gray-800 transition-all duration-200 placeholder:text-gray-400 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20';
 
   const handleMethodChange = (newMethod: 'upic' | 'property' | 'mobile') => {
     setMethod(newMethod);
@@ -526,7 +536,10 @@ export function CitizenLoginForm({ locale, ulbData }: CitizenLoginFormProps) {
   const selectedProperty = propertiesList.find((p) => p.ownerId === selectedOwnerId);
 
   return (
-    <div className="fixed inset-0 z-50 flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-100 via-cyan-100 to-blue-100 px-4 py-10 overflow-auto">
+    <div
+      className="fixed inset-0 z-50 flex min-h-screen flex-col items-center justify-center overflow-auto bg-gradient-to-br from-slate-100 via-cyan-100 to-blue-100 px-4 py-10"
+      style={backgroundStyle}
+    >
       <Button
         type="button"
         onClick={() => router.push(`/${locale}/service`)}
@@ -605,7 +618,7 @@ export function CitizenLoginForm({ locale, ulbData }: CitizenLoginFormProps) {
 
                 <form onSubmit={handleSearchAndSendOtp} className="space-y-4">
                   {method === 'upic' && (
-                    <Input label={t('phone.upicLabel')} placeholder={t('phone.upicPh')} value={upicId} onChange={(e) => setUpicId(e.target.value.toUpperCase())} fullWidth />
+                    <Input label={t('phone.upicLabel')} placeholder={t('phone.upicPh')} value={upicId} onChange={(e) => setUpicId(e.target.value.toUpperCase())} className={citizenLoginInputClass} fullWidth />
                   )}
 
                   {method === 'property' && (
@@ -613,21 +626,39 @@ export function CitizenLoginForm({ locale, ulbData }: CitizenLoginFormProps) {
                       <div className="grid grid-cols-2 gap-3">
                         <div className="flex flex-col">
                           <label className="mb-1.5 text-sm font-medium text-gray-700">{t('phone.node') || 'Node'}</label>
-                          <select value={nodeId} onChange={(e) => setNodeId(e.target.value)} disabled={loadingNodes} className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-800 transition-colors bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 h-[38px]">
-                            <option value="">{loadingNodes ? 'Loading...' : 'Select Node'}</option>
-                            {nodes.map((n) => <option key={n.value} value={n.value}>{n.items}</option>)}
-                          </select>
+                          <SearchSelect
+                            id="citizen-login-node"
+                            name="citizen-login-node"
+                            value={nodeId}
+                            onChange={(_, value) => setNodeId(value)}
+                            options={nodes.map((node) => ({ value: node.value, label: node.items }))}
+                            placeholder={loadingNodes ? 'Loading...' : 'Select Node'}
+                            loadingPlaceholder="Loading..."
+                            isLoading={loadingNodes}
+                            disabled={loadingNodes}
+                            // disableSearch
+                            className="!h-[38px] !rounded-lg !border-gray-300 !bg-gray-100 !text-gray-800 focus:!ring-blue-500/20"
+                          />
                         </div>
                         <div className="flex flex-col">
                           <label className="mb-1.5 text-sm font-medium text-gray-700">{t('phone.sector') || 'Sector'}</label>
-                          <select value={sectorId} onChange={(e) => setSectorId(e.target.value)} disabled={!nodeId || loadingSectors} className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-800 transition-colors bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 h-[38px]">
-                            <option value="">{!nodeId ? 'Select Node first' : loadingSectors ? 'Loading...' : 'Select Sector'}</option>
-                            {sectors.map((s) => <option key={s.value} value={s.value}>{s.items}</option>)}
-                          </select>
+                          <SearchSelect
+                            id="citizen-login-sector"
+                            name="citizen-login-sector"
+                            value={sectorId}
+                            onChange={(_, value) => setSectorId(value)}
+                            options={sectors.map((sector) => ({ value: sector.value, label: sector.items }))}
+                            placeholder={!nodeId ? 'Select Node first' : loadingSectors ? 'Loading...' : 'Select Sector'}
+                            loadingPlaceholder="Loading..."
+                            isLoading={loadingSectors}
+                            disabled={!nodeId || loadingSectors}
+                            // disableSearch
+                            className="!h-[38px] !rounded-lg !border-gray-300 !bg-gray-100 !text-gray-800 focus:!ring-blue-500/20"
+                          />
                         </div>
                       </div>
                       <div className="relative">
-                        <Input label={t('phone.property')} placeholder={t('phone.propertyPh')} value={propertyNo} onChange={(e) => handlePropertyNoChange(e.target.value)} onFocus={() => propertyNo.trim() && setShowSuggestions(true)} onBlur={() => setTimeout(() => setShowSuggestions(false), 200)} fullWidth />
+                        <Input label={t('phone.property')} placeholder={t('phone.propertyPh')} value={propertyNo} onChange={(e) => handlePropertyNoChange(e.target.value)} onFocus={() => propertyNo.trim() && setShowSuggestions(true)} onBlur={() => setTimeout(() => setShowSuggestions(false), 200)} className={citizenLoginInputClass} fullWidth />
                         {showSuggestions && propertySuggestions.length > 0 && (
                           <div className="absolute left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-gray-200 rounded-lg shadow-lg z-[150] divide-y divide-gray-100">
                             {propertySuggestions.map((suggestion) => (
@@ -640,7 +671,7 @@ export function CitizenLoginForm({ locale, ulbData }: CitizenLoginFormProps) {
                   )}
 
                   {method === 'mobile' && (
-                    <Input label={t('phone.mobileLabel')} placeholder={t('phone.mobilePh')} type="text" inputMode="numeric" maxLength={10} value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, ''))} fullWidth />
+                    <Input label={t('phone.mobileLabel')} placeholder={t('phone.mobilePh')} type="text" inputMode="numeric" maxLength={10} value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, ''))} className={citizenLoginInputClass} fullWidth />
                   )}
 
                   <Button type="submit" className="w-full h-11 sm:h-12 bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg text-base rounded-md transition-colors font-semibold cursor-pointer" isLoading={isPending}>
