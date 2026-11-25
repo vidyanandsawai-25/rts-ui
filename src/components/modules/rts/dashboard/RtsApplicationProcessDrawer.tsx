@@ -667,11 +667,11 @@ export default function RtsApplicationProcessDrawer({
                 : t('revertApplication'))
       );
       setOfficerRemark('');
-      if (result.applicationStatus?.trim().toLowerCase() === 'approved') {
-        onRefresh?.();
-      } else {
-        onWorkflowComplete?.();
-      }
+      // The returned application status alone does not tell us whether the
+      // workflow's payment and certificate stages are complete. Return to the
+      // dashboard after every successful decision and let its refreshed route
+      // determine the appropriate next view from the complete workflow state.
+      onWorkflowComplete?.();
     });
   };
 

@@ -115,7 +115,7 @@ export function ApprovalStagesTimeline({
         const StageIcon = presentation.Icon;
 
         return (
-          <div key={stageKey} className="group flex items-stretch gap-3">
+          <div key={stageKey} className="group flex min-w-0 items-stretch gap-3">
             <div className="flex w-6 shrink-0 flex-col items-center">
               <div
                 className={`z-10 mt-2 flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-all ${
@@ -136,19 +136,19 @@ export function ApprovalStagesTimeline({
               )}
             </div>
 
-            <div className={`${idx < stages.length - 1 ? 'mb-2' : ''} flex-1 rounded-xl border text-xs transition-all ${presentation.colors.card} shadow-sm`}>
+            <div className={`${idx < stages.length - 1 ? 'mb-2' : ''} min-w-0 flex-1 rounded-xl border text-xs transition-all ${presentation.colors.card} shadow-sm`}>
               <button
                 type="button"
                 onClick={() => setExpandedStages((current) => ({ ...current, [stageKey]: !isExpanded }))}
                 aria-expanded={isExpanded}
-                className="flex w-full items-start justify-between gap-2 px-3 py-2 text-left"
+                className="flex w-full min-w-0 flex-col gap-2 px-3 py-2 text-left sm:flex-row sm:items-start sm:justify-between"
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <h4 className="break-words text-[13px] font-bold leading-snug text-slate-800" title={displayName}>
                     {displayName}
                   </h4>
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-500">
-                    <span>{remark}</span>
+                    <span className="min-w-0 break-words">{remark}</span>
                     {stage.slaDays != null && (
                       <>
                         <span>•</span>
@@ -160,8 +160,8 @@ export function ApprovalStagesTimeline({
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-start gap-2">
-                  <div className="flex flex-col items-end gap-1">
+                <div className="flex w-full min-w-0 items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:items-start sm:justify-normal">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-col sm:items-end sm:gap-1">
                     <Badge
                       variant={presentation.badgeVariant}
                       size="sm"
@@ -169,9 +169,9 @@ export function ApprovalStagesTimeline({
                     >
                       {statusText}
                     </Badge>
-                    {recordedDate && <span className="text-[10px] font-medium text-slate-500">{recordedDate}</span>}
+                    {recordedDate && <span className="whitespace-nowrap text-[10px] font-medium text-slate-500">{recordedDate}</span>}
                   </div>
-                  {isExpanded ? <ChevronUp className="mt-0.5 size-4 text-slate-500" aria-hidden="true" /> : <ChevronDown className="mt-0.5 size-4 text-slate-500" aria-hidden="true" />}
+                  {isExpanded ? <ChevronUp className="size-4 shrink-0 text-slate-500 sm:mt-0.5" aria-hidden="true" /> : <ChevronDown className="size-4 shrink-0 text-slate-500 sm:mt-0.5" aria-hidden="true" />}
                 </div>
               </button>
 

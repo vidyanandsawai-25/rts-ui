@@ -353,33 +353,47 @@ export default function RtsCitizenViewDetailsDrawer({
         open
         onClose={onClose}
         width="md"
-        title={
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600">
-              <FileText size={16} />
-            </div>
-            <div className="space-y-0.5">
-              <span className="rounded bg-slate-200/60 px-2 py-0.5 font-mono text-[9px] font-bold text-slate-400">
-                {application.applicationNo}
-              </span>
-              <h2 className="text-sm font-black leading-snug text-slate-800">
-                {(language === "mr" || language === "hi") && application.serviceNameLocal
-                  ? application.serviceNameLocal
-                  : application.serviceName}
-              </h2>
-            </div>
-          </div>
-        }
+        hideHeader
+        bodyClassName="relative overflow-hidden"
         footer={
           <Button type="button" variant="secondary" size="sm" onClick={onClose}>
             {tCommon("buttons.close")}
           </Button>
         }
       >
-        {isLoadingDetails ? (
-          <div className="p-8 text-center text-xs font-medium text-slate-400">{t("loadingApplicationDetails")}</div>
-        ) : (
-          <div className="space-y-2 p-3">
+        <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden">
+          <header className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-blue-200 bg-[#143D7D] px-4 py-3 text-white shadow-sm sm:px-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-white">
+                <FileText className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <span className="inline-flex max-w-full truncate rounded bg-white/10 px-2 py-0.5 font-mono text-[9px] font-bold text-blue-100">
+                  {application.applicationNo}
+                </span>
+                <h2 id="drawer-title" className="mt-0.5 truncate text-sm font-extrabold leading-snug sm:text-base">
+                  {(language === "mr" || language === "hi") && application.serviceNameLocal
+                    ? application.serviceNameLocal
+                    : application.serviceName}
+                </h2>
+              </div>
+            </div>
+            {/* <button
+              type="button"
+              onClick={onClose}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/20 text-white transition-colors hover:bg-white/10"
+              aria-label={tCommon("buttons.close")}
+              title={tCommon("buttons.close")}
+            >
+              <X className="h-5 w-5" />
+            </button> */}
+          </header>
+
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {isLoadingDetails ? (
+              <div className="p-8 text-center text-xs font-medium text-slate-400">{t("loadingApplicationDetails")}</div>
+            ) : (
+              <div className="space-y-2 p-3">
             <Card padding='sm' variant="elevated"
             className="space-y-3 rounded-xl border border-slate-200 bg-slate-50"
             >
@@ -493,12 +507,12 @@ export default function RtsCitizenViewDetailsDrawer({
                 <Card padding='sm' variant="elevated"
                   className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/50"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex min-w-0 items-start gap-2.5">
                       <div className="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5">
                         <Clock className="w-4 h-4" />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-xs font-extrabold text-amber-900">
                           {t("governmentFeePending", { amount: requiredFee.toFixed(2) })}
                         </p>
@@ -522,7 +536,7 @@ export default function RtsCitizenViewDetailsDrawer({
                             setIsCheckoutOpen(true);
                           }
                         }}
-                        className="rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 px-3"
+                        className="w-full justify-center rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700 sm:w-auto sm:shrink-0"
                       >
                         {t("payFeeNow")}
                       </Button>
@@ -533,16 +547,16 @@ export default function RtsCitizenViewDetailsDrawer({
                 <Card padding='sm' variant="elevated"
                   className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/50"
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                         <CheckCircle2 className="w-4 h-4" />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-xs font-extrabold text-emerald-900">
                           {t("governmentFeePaid", { amount: requiredFee.toFixed(2) })}
                         </p>
-                        <p className="text-[11px] font-medium text-emerald-700">
+                        <p className="break-all text-[11px] font-medium text-emerald-700">
                           {receiptNo ? t("receiptNumber", { receiptNo }) : t("officialReceiptAvailable")}
                         </p>
                       </div>
@@ -555,7 +569,7 @@ export default function RtsCitizenViewDetailsDrawer({
                         icon={Printer}
                         disabled={isReceiptLoading}
                         onClick={handleViewReceipt}
-                        className="rounded-lg text-xs font-bold text-emerald-800 border-emerald-300 bg-white hover:bg-emerald-50 shrink-0"
+                        className="w-full justify-center rounded-lg border-emerald-300 bg-white text-xs font-bold text-emerald-800 hover:bg-emerald-50 sm:w-auto sm:shrink-0"
                       >
                         {t("viewReceipt")}
                       </Button>
@@ -780,6 +794,8 @@ export default function RtsCitizenViewDetailsDrawer({
 
           </div>
         )}
+          </div>
+        </div>
       </Drawer>
 
       {viewingDoc && (

@@ -584,165 +584,165 @@ export default function DepartmentCarsoulClient({
                 })}
               </div>
 
-              <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="text-[10px] font-black text-slate-400 uppercase tracking-wider border-b border-slate-100 bg-slate-50/50">
-                    <th className="py-2 px-3 rounded-l-lg">{t('application')}</th>
-                    <th className="py-2 px-3">{t('submittedOn')}</th>
-                    <th className="py-2 px-3">{t('slaTimeline')}</th>
-                    <th className="py-2 px-3">{t('statusAndStage')}</th>
-                    <th className="py-2 px-3">{lang === "mr" ? "शासकीय शुल्क" : lang === "hi" ? "शासकीय शुल्क" : "Fee Payment"}</th>
-                    <th className="py-2 px-3 text-right rounded-r-lg">{t('actions')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredSubmissions.map((app, index) => {
-                    const {
-                      isAppApproved,
-                      isAppRejected,
-                      isAppReverted,
-                      serviceName,
-                      propertyNo,
-                      applicationUpicId,
-                      isExternalPortalApp,
-                      paymentDataUnavailable,
-                      payableFee,
-                      isPaymentPendingClearance,
-                      isPaidExplicitly,
-                      canPayNow,
-                    } = getApplicationPresentation(app);
+              <div className="hidden overflow-x-auto md:block mb-6">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="text-[10px] font-black text-slate-400 uppercase tracking-wider border-b border-slate-100 bg-slate-50/50">
+                      <th className="py-2 px-3 rounded-l-lg">{t('application')}</th>
+                      <th className="py-2 px-3">{t('submittedOn')}</th>
+                      <th className="py-2 px-3">{t('slaTimeline')}</th>
+                      <th className="py-2 px-3">{t('statusAndStage')}</th>
+                      <th className="py-2 px-3">{lang === "mr" ? "शासकीय शुल्क" : lang === "hi" ? "शासकीय शुल्क" : "Fee Payment"}</th>
+                      <th className="py-2 px-3 text-right rounded-r-lg">{t('actions')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredSubmissions.map((app, index) => {
+                      const {
+                        isAppApproved,
+                        isAppRejected,
+                        isAppReverted,
+                        serviceName,
+                        propertyNo,
+                        applicationUpicId,
+                        isExternalPortalApp,
+                        paymentDataUnavailable,
+                        payableFee,
+                        isPaymentPendingClearance,
+                        isPaidExplicitly,
+                        canPayNow,
+                      } = getApplicationPresentation(app);
 
-                    const propLabel = t('propertyNumber').replace(/[:\.]\s*$/, '');
-                    const upicLabel = t('upicNumber').replace(/[:\.]\s*$/, '');
+                      const propLabel = t('propertyNumber').replace(/[:\.]\s*$/, '');
+                      const upicLabel = t('upicNumber').replace(/[:\.]\s*$/, '');
 
-                    return (
-                      <tr key={index} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="py-3 px-3">
-                          <div className="min-w-[240px] flex flex-col gap-1.5">
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openDetails(app.applicationNo)}
-                                className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50/90 hover:bg-blue-100 text-[#173B73] font-mono text-xs font-extrabold border border-blue-200/80 shadow-2xs hover:shadow-xs transition-all cursor-pointer text-left"
-                                title={t('viewDetails')}
-                              >
-                                <FileText className="w-3.5 h-3.5 text-blue-600 group-hover:scale-110 transition-transform shrink-0" />
-                                <span>{app.applicationNo}</span>
-                              </button>
+                      return (
+                        <tr key={index} className="hover:bg-slate-50/50 transition-colors">
+                          <td className="py-3 px-3">
+                            <div className="min-w-[240px] flex flex-col gap-1.5">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openDetails(app.applicationNo)}
+                                  className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50/90 hover:bg-blue-100 text-[#173B73] font-mono text-xs font-extrabold border border-blue-200/80 shadow-2xs hover:shadow-xs transition-all cursor-pointer text-left"
+                                  title={t('viewDetails')}
+                                >
+                                  <FileText className="w-3.5 h-3.5 text-blue-600 group-hover:scale-110 transition-transform shrink-0" />
+                                  <span>{app.applicationNo}</span>
+                                </button>
+                              </div>
+
+                              <span className="font-bold text-sm text-slate-900 leading-snug">
+                                {serviceName}
+                              </span>
+
+                              {(propertyNo !== "—" || applicationUpicId !== "—") && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                  {propertyNo !== "—" && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200/90 text-[11px] font-medium leading-none">
+                                      <span className="text-slate-400 font-normal">{propLabel}:</span>
+                                      <span className="font-semibold text-slate-700 font-mono">{propertyNo}</span>
+                                    </span>
+                                  )}
+                                  {applicationUpicId !== "—" && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200/90 text-[11px] font-medium leading-none">
+                                      <span className="text-slate-400 font-normal">{upicLabel}:</span>
+                                      <span className="font-semibold text-slate-700 font-mono">{applicationUpicId}</span>
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
-
-                            <span className="font-bold text-sm text-slate-900 leading-snug">
-                              {serviceName}
+                          </td>
+                          <td className="px-3 py-3 text-[14px] font-medium text-slate-600 whitespace-nowrap">{formatSubmittedDate(app.submittedDate, lang)}</td>
+                          <td className="px-3 py-3">
+                            <span className="inline-flex rounded-md border border-blue-100 bg-blue-50/70 px-2.5 py-1 text-xs font-bold text-blue-700 whitespace-nowrap">
+                              {app.sla} {t('days')}
                             </span>
-
-                            {(propertyNo !== "—" || applicationUpicId !== "—") && (
-                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                {propertyNo !== "—" && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200/90 text-[11px] font-medium leading-none">
-                                    <span className="text-slate-400 font-normal">{propLabel}:</span>
-                                    <span className="font-semibold text-slate-700 font-mono">{propertyNo}</span>
+                          </td>
+                          <td className="px-3 py-3">
+                            <div className="flex items-center gap-2">
+                              {isAppApproved ? (
+                                <StatusBadge value={true} activeLabel={t('approved')} />
+                              ) : isAppRejected ? (
+                                <StatusBadge value={false} inactiveLabel={t('rejected')} />
+                              ) : isAppReverted ? (
+                                <StatusBadge variant="warning" label={t('reverted')} />
+                              ) : (
+                                <StatusBadge variant="pending" label={t('pending')} />
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3">
+                            {isExternalPortalApp ? (
+                              <span className="text-slate-400 font-bold text-sm tracking-widest pl-2">—</span>
+                            ) : paymentDataUnavailable ? (
+                              <span className="text-slate-400 font-bold text-sm tracking-widest pl-2">—</span>
+                            ) : payableFee <= 0 ? (
+                              <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
+                                {lang === "mr" ? "विनामूल्य" : lang === "hi" ? "निःशुल्क" : "Free"}
+                              </span>
+                            ) : isPaidExplicitly ? (
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                  {lang === "mr" ? "प्राप्त" : lang === "hi" ? "प्राप्त" : "Paid"}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isReceiptLoading}
+                                  onClick={() => handleViewReceipt(app.applicationNo)}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 transition-all hover:bg-slate-200"
+                                  title="पावती पहा"
+                                >
+                                  <Printer className="h-3.5 w-3.5 text-slate-600" />
+                                  {lang === "mr" ? "पावती" : lang === "hi" ? "रसीद" : "Receipt"}
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">
+                                  <Clock className="h-3.5 w-3.5 text-amber-600" />
+                                  {isPaymentPendingClearance
+                                    ? t('paymentClearancePending')
+                                    : lang === "mr" ? "बाकी" : lang === "hi" ? "लंबित" : "Pending"}
+                                </span>
+                                {isPaymentPendingClearance ? (
+                                  <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700">
+                                    {lang === "mr" ? `शुल्क: ₹${payableFee}` : lang === "hi" ? `शुल्क: ₹${payableFee}` : `Fee: ₹${payableFee}`}
                                   </span>
-                                )}
-                                {applicationUpicId !== "—" && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200/90 text-[11px] font-medium leading-none">
-                                    <span className="text-slate-400 font-normal">{upicLabel}:</span>
-                                    <span className="font-semibold text-slate-700 font-mono">{applicationUpicId}</span>
+                                ) : canPayNow ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openPayment(app.applicationNo)}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-emerald-600 px-3 py-1 text-xs font-bold text-white shadow-xs transition-all hover:bg-emerald-700"
+                                  >
+                                    <CreditCard className="h-3.5 w-3.5" />
+                                    {lang === "mr" ? `शुल्क भरा (₹${payableFee})` : lang === "hi" ? `शुल्क भरें (₹${payableFee})` : `Pay Fee (₹${payableFee})`}
+                                  </button>
+                                ) : (
+                                  <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700">
+                                    {lang === "mr" ? `शुल्क: ₹${payableFee}` : lang === "hi" ? `शुल्क: ₹${payableFee}` : `Fee: ₹${payableFee}`}
                                   </span>
                                 )}
                               </div>
                             )}
-                          </div>
-                        </td>
-                        <td className="px-3 py-3 text-[14px] font-medium text-slate-600 whitespace-nowrap">{formatSubmittedDate(app.submittedDate, lang)}</td>
-                        <td className="px-3 py-3">
-                          <span className="inline-flex rounded-md border border-blue-100 bg-blue-50/70 px-2.5 py-1 text-xs font-bold text-blue-700 whitespace-nowrap">
-                            {app.sla} {t('days')}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3">
-                          <div className="flex items-center gap-2">
-                            {isAppApproved ? (
-                              <StatusBadge value={true} activeLabel={t('approved')} />
-                            ) : isAppRejected ? (
-                              <StatusBadge value={false} inactiveLabel={t('rejected')} />
-                            ) : isAppReverted ? (
-                              <StatusBadge variant="warning" label={t('reverted')} />
-                            ) : (
-                              <StatusBadge variant="pending" label={t('pending')} />
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-3 py-3">
-                          {isExternalPortalApp ? (
-                            <span className="text-slate-400 font-bold text-sm tracking-widest pl-2">—</span>
-                          ) : paymentDataUnavailable ? (
-                            <span className="text-slate-400 font-bold text-sm tracking-widest pl-2">—</span>
-                          ) : payableFee <= 0 ? (
-                            <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
-                              {lang === "mr" ? "विनामूल्य" : lang === "hi" ? "निःशुल्क" : "Free"}
-                            </span>
-                          ) : isPaidExplicitly ? (
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
-                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                                {lang === "mr" ? "प्राप्त" : lang === "hi" ? "प्राप्त" : "Paid"}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={isReceiptLoading}
-                                onClick={() => handleViewReceipt(app.applicationNo)}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 transition-all hover:bg-slate-200"
-                                title="पावती पहा"
-                              >
-                                <Printer className="h-3.5 w-3.5 text-slate-600" />
-                                {lang === "mr" ? "पावती" : lang === "hi" ? "रसीद" : "Receipt"}
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">
-                                <Clock className="h-3.5 w-3.5 text-amber-600" />
-                                {isPaymentPendingClearance
-                                  ? t('paymentClearancePending')
-                                  : lang === "mr" ? "बाकी" : lang === "hi" ? "लंबित" : "Pending"}
-                              </span>
-                              {isPaymentPendingClearance ? (
-                                <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700">
-                                  {lang === "mr" ? `शुल्क: ₹${payableFee}` : lang === "hi" ? `शुल्क: ₹${payableFee}` : `Fee: ₹${payableFee}`}
-                                </span>
-                              ) : canPayNow ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openPayment(app.applicationNo)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-emerald-600 px-3 py-1 text-xs font-bold text-white shadow-xs transition-all hover:bg-emerald-700"
-                                >
-                                  <CreditCard className="h-3.5 w-3.5" />
-                                  {lang === "mr" ? `शुल्क भरा (₹${payableFee})` : lang === "hi" ? `शुल्क भरें (₹${payableFee})` : `Pay Fee (₹${payableFee})`}
-                                </button>
-                              ) : (
-                                <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700">
-                                  {lang === "mr" ? `शुल्क: ₹${payableFee}` : lang === "hi" ? `शुल्क: ₹${payableFee}` : `Fee: ₹${payableFee}`}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-3 py-3 text-right">
-                          <button
-                            onClick={() => openDetails(app.applicationNo)}
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-blue-50 px-3.5 py-1.5 text-xs font-bold text-blue-600 transition-all hover:bg-blue-100 hover:text-blue-700"
-                            title={t('viewDetails')}
-                          >
-                            <Eye size={14} />
-                            <span>{t('viewDetails')}</span>
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          </td>
+                          <td className="px-3 py-3 text-right">
+                            <button
+                              onClick={() => openDetails(app.applicationNo)}
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-blue-50 px-3.5 py-1.5 text-xs font-bold text-blue-600 transition-all hover:bg-blue-100 hover:text-blue-700"
+                              title={t('viewDetails')}
+                            >
+                              <Eye size={14} />
+                              <span>{t('viewDetails')}</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </>
           )}
@@ -872,11 +872,10 @@ export default function DepartmentCarsoulClient({
             type="button"
             onClick={() => !qNorm && handleDeptChange("")}
             disabled={!!qNorm}
-            className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
-              (!carouselDeptId && !qNorm)
+            className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${(!carouselDeptId && !qNorm)
                 ? 'border-teal-600 bg-teal-600 text-white shadow-md'
                 : 'border-gray-200 bg-white text-gray-700 hover:border-teal-300 hover:bg-teal-50'
-            } ${qNorm ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+              } ${qNorm ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
           >
             <span className="whitespace-nowrap">{t('dashboard')}</span>
           </button>
@@ -890,11 +889,10 @@ export default function DepartmentCarsoulClient({
                 type="button"
                 onClick={() => !qNorm && handleDeptChange(department.id)}
                 disabled={!!qNorm}
-                className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
-                  isActive
+                className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${isActive
                     ? 'border-teal-600 bg-teal-600 text-white shadow-md'
                     : 'border-gray-200 bg-white text-gray-700 hover:border-teal-300 hover:bg-teal-50'
-                } ${qNorm ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+                  } ${qNorm ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
               >
                 <span className="whitespace-nowrap">{label}</span>
               </button>

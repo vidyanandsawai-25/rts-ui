@@ -109,8 +109,7 @@ export default function DashboardClient({
         : null;
 
   return (
-    <main className="bg-white">
-      <div className="w-full px-2 py-2 sm:px-2 sm:py-2">
+    <div className="bg-white rounded-b-xl shadow-lg w-full h-full overflow-hidden relative px-2 py-2">
         {redirectErrorMessage && (
           <div role="alert" className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
             {redirectErrorMessage}
@@ -131,7 +130,6 @@ export default function DashboardClient({
           applicationsLoadError={applications?.error}
           onRetryApplications={retryApplications}
         />
-      </div>
-    </main>
+    </div>
   );
 }
