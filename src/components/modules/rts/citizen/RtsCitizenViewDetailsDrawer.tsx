@@ -378,15 +378,6 @@ export default function RtsCitizenViewDetailsDrawer({
                 </h2>
               </div>
             </div>
-            {/* <button
-              type="button"
-              onClick={onClose}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/20 text-white transition-colors hover:bg-white/10"
-              aria-label={tCommon("buttons.close")}
-              title={tCommon("buttons.close")}
-            >
-              <X className="h-5 w-5" />
-            </button> */}
           </header>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
