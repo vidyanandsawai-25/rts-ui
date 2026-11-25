@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import DepartmentCarousel from "@/components/common/DepartmentCarousel";
@@ -25,6 +25,7 @@ import {
 import { toast } from "sonner";
 import TableHeader from "@/components/common/TableHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { Card } from "@/components/common/Card";
 import RtsCitizenViewDetailsDrawer from "@/components/modules/rts/citizen/RtsCitizenViewDetailsDrawer";
 import { PaymentCheckoutModal } from "@/components/modules/rts/citizen/PaymentCheckoutModal";
 import { PaymentReceiptModal } from "@/components/modules/rts/citizen/PaymentReceiptModal";
@@ -213,48 +214,6 @@ export default function DepartmentCarsoulClient({
     }, 'replace');
   };
 
-  useEffect(() => {
-    let isMounted = true;
-    const checkPaidStatuses = async () => {
-      const feeApplications = userApplications.filter((app) => {
-        const matched = departments
-          .flatMap((d) => d.services)
-          .find((s) => {
-            const sNameEn = typeof s.name === "string" ? s.name : (s.name as any)?.en;
-            const sNameMr = typeof s.name === "object" ? (s.name as any)?.mr : undefined;
-            const targetName = app.serviceName?.toLowerCase().trim();
-            return (
-              (sNameEn && sNameEn.toLowerCase().trim() === targetName) ||
-              (sNameMr && sNameMr.toLowerCase().trim() === targetName) ||
-              (s.serviceName && s.serviceName.toLowerCase().trim() === targetName)
-            );
-          });
-        const isFeesReq = (matched as any)?.feesRequired === true;
-        const dynamicFee = Number((matched as any)?.fees) || 0;
-        return isFeesReq && dynamicFee > 0 && !(matched as any)?.serviceUrl;
-      });
-
-      for (const app of feeApplications) {
-        const appId = parseInt(app.applicationNo.replace(/\D/g, ""), 10);
-        if (appId) {
-          try {
-            const res = await getPaymentReceiptAction(appId);
-            if (isMounted && res.success && res.data) {
-              setPaidAppMap((prev) => ({ ...prev, [app.applicationNo]: true }));
-            }
-          } catch {
-            // ignore
-          }
-        }
-      }
-    };
-
-    void checkPaidStatuses();
-    return () => {
-      isMounted = false;
-    };
-  }, [userApplications, departments]);
-
   const handleViewReceipt = async (applicationNo: string) => {
     const appId = parseInt(applicationNo.replace(/\D/g, ""), 10);
     if (!appId) {
@@ -304,6 +263,72 @@ export default function DepartmentCarsoulClient({
     return serviceName.includes(query) || appId.includes(query);
   });
 
+  // Keep desktop rows and mobile cards driven by the same application and
+  // payment decisions. The two layouts can differ without drifting in what
+  // they allow a citizen to do.
+  const getApplicationPresentation = (app: CitizenApplication) => {
+    const isAppApproved = app.normalizedStatus === "approved";
+    const isAppRejected = app.normalizedStatus === "rejected";
+    const isAppReverted = app.normalizedStatus === "reverted";
+    const serviceName = lang === "mr" && app.serviceNameLocal ? app.serviceNameLocal : app.serviceName;
+    const propertyNo = app.propertyNo?.trim() || "—";
+    const applicationUpicId = app.upicId?.trim() || "—";
+
+    const matchedService = departments
+      .flatMap((department) => department.services)
+      .find((service) => {
+        const serviceNameEn = typeof service.name === "string" ? service.name : (service.name as any)?.en;
+        const serviceNameMr = typeof service.name === "object" ? (service.name as any)?.mr : undefined;
+        const targetName = app.serviceName?.toLowerCase().trim();
+        return (
+          (serviceNameEn && serviceNameEn.toLowerCase().trim() === targetName) ||
+          (serviceNameMr && serviceNameMr.toLowerCase().trim() === targetName) ||
+          (service.serviceName && service.serviceName.toLowerCase().trim() === targetName)
+        );
+      });
+
+    const isExternalPortalApp = Boolean((matchedService as any)?.serviceUrl) || !matchedService;
+    const paymentDataUnavailable = app.paymentStatus === undefined;
+    const payableFee = Number(app.payableFee ?? 0);
+    const paymentStatus = app.paymentStatus?.trim().toUpperCase();
+    const isPaymentPendingClearance = isPaymentClearancePending(app.paymentStatus);
+    const isPaidExplicitly = !isPaymentPendingClearance && (
+      paidAppMap[app.applicationNo] === true ||
+      paymentStatus === "SUCCESS" ||
+      (paymentDataUnavailable && (
+        app.status?.toLowerCase().includes("payment received") ||
+        app.status?.toLowerCase().includes("payment success") ||
+        app.status?.toLowerCase().includes("payment completed") ||
+        app.status?.toLowerCase().includes("paid") ||
+        app.status?.toLowerCase().includes("शुल्क प्राप्त")
+      ))
+    );
+
+    return {
+      isAppApproved,
+      isAppRejected,
+      isAppReverted,
+      serviceName,
+      propertyNo,
+      applicationUpicId,
+      isExternalPortalApp,
+      paymentDataUnavailable,
+      payableFee,
+      isPaymentPendingClearance,
+      isPaidExplicitly,
+      // A zero-fee service has no payment demand, even if its workflow stage
+      // otherwise permits payment.
+      canPayNow: payableFee > 0 &&
+        !isExternalPortalApp &&
+        !paymentDataUnavailable &&
+        isPaymentActionAvailable({
+          isPaymentAfterApproval: app.isPaymentAfterApproval,
+          isApplicationApproved: isAppApproved,
+        }) &&
+        !isPaymentPendingClearance,
+    };
+  };
+
   const paginationControls = (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-3 pt-3">
       <p className="text-xs font-semibold text-slate-500">
@@ -341,61 +366,56 @@ export default function DepartmentCarsoulClient({
           icon={LayoutDashboard}
         />
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 xl:grid-cols-5">
-          <div className="relative flex items-center gap-4 rounded-xl bg-white px-4 py-3 border border-slate-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 group">
-            <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-600 rounded-l-xl" />
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+          <Card padding="none" className="relative flex min-h-[86px] items-center gap-3 overflow-hidden rounded-xl border border-slate-200 border-l-[4px] border-l-[#2563EB] bg-white px-3.5 py-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md group">
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('totalApplications')}</p>
-              <p className="mt-0.5 text-xl font-extrabold text-slate-900">{applicationCount(totalSubmissionsCount)}</p>
+              <p className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-500" title={t('totalApplications')}>{t('totalApplications')}</p>
+              <p className="mt-2.5 text-xl font-extrabold leading-none text-slate-900">{applicationCount(totalSubmissionsCount)}</p>
             </div>
-            <div className="h-9 w-9 rounded-lg flex items-center justify-center border border-slate-200 bg-blue-50/50 text-blue-600 group-hover:scale-105 transition-transform shrink-0">
+            <div className="h-9 w-9 rounded-xl flex items-center justify-center border border-blue-100 bg-blue-50 text-[#2563EB] group-hover:scale-105 transition-transform shrink-0">
               <FileText className="w-5 h-5" />
             </div>
-          </div>
+          </Card>
 
-          <div className="relative flex items-center gap-4 rounded-xl bg-white px-4 py-3 border border-slate-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 group">
-            <div className="absolute left-0 top-0 bottom-0 w-1 bg-amber-500 rounded-l-xl" />
+          <Card padding="none" className="relative flex min-h-[86px] items-center gap-3 overflow-hidden rounded-xl border border-slate-200 border-l-[4px] border-l-[#F59E0B] bg-white px-3.5 py-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md group">
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('pendingApplications')}</p>
-              <p className="mt-0.5 text-xl font-extrabold text-amber-600">{applicationCount(pendingCount)}</p>
+              <p className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-500" title={t('pendingApplications')}>{t('pendingApplications')}</p>
+              <p className="mt-2.5 text-xl font-extrabold leading-none text-[#F59E0B]">{applicationCount(pendingCount)}</p>
             </div>
-            <div className="h-9 w-9 rounded-lg flex items-center justify-center border border-slate-200 bg-amber-50/50 text-amber-500 group-hover:scale-105 transition-transform shrink-0">
+            <div className="h-9 w-9 rounded-xl flex items-center justify-center border border-amber-100 bg-amber-50 text-[#F59E0B] group-hover:scale-105 transition-transform shrink-0">
               <Clock className="w-5 h-5" />
             </div>
-          </div>
+          </Card>
 
-          <div className="relative flex items-center gap-4 rounded-xl bg-white px-4 py-3 border border-slate-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 group">
-            <div className="absolute left-0 top-0 bottom-0 w-1 bg-emerald-600 rounded-l-xl" />
+          <Card padding="none" className="relative flex min-h-[86px] items-center gap-3 overflow-hidden rounded-xl border border-slate-200 border-l-[4px] border-l-[#10B981] bg-white px-3.5 py-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md group">
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('approvedApplications')}</p>
-              <p className="mt-0.5 text-xl font-extrabold text-emerald-600">{applicationCount(approvedCount)}</p>
+              <p className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-500" title={t('approvedApplications')}>{t('approvedApplications')}</p>
+              <p className="mt-2.5 text-xl font-extrabold leading-none text-[#10B981]">{applicationCount(approvedCount)}</p>
             </div>
-            <div className="h-9 w-9 rounded-lg flex items-center justify-center border border-slate-200 bg-emerald-50/50 text-emerald-600 group-hover:scale-105 transition-transform shrink-0">
+            <div className="h-9 w-9 rounded-xl flex items-center justify-center border border-emerald-100 bg-emerald-50 text-[#10B981] group-hover:scale-105 transition-transform shrink-0">
               <CheckCircle2 className="w-5 h-5" />
             </div>
-          </div>
+          </Card>
 
-          <div className="relative flex items-center gap-4 rounded-xl bg-white px-4 py-3 border border-slate-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 group">
-            <div className="absolute left-0 top-0 bottom-0 w-1 bg-rose-600 rounded-l-xl" />
+          <Card padding="none" className="relative flex min-h-[86px] items-center gap-3 overflow-hidden rounded-xl border border-slate-200 border-l-[4px] border-l-[#EF4444] bg-white px-3.5 py-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md group">
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('rejectedApplications')}</p>
-              <p className="mt-0.5 text-xl font-extrabold text-rose-600">{applicationCount(rejectedCount)}</p>
+              <p className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-500" title={t('rejectedApplications')}>{t('rejectedApplications')}</p>
+              <p className="mt-2.5 text-xl font-extrabold leading-none text-[#EF4444]">{applicationCount(rejectedCount)}</p>
             </div>
-            <div className="h-9 w-9 rounded-lg flex items-center justify-center border border-slate-200 bg-rose-50/50 text-rose-600 group-hover:scale-105 transition-transform shrink-0">
+            <div className="h-9 w-9 rounded-xl flex items-center justify-center border border-rose-100 bg-rose-50 text-[#EF4444] group-hover:scale-105 transition-transform shrink-0">
               <AlertTriangle className="w-5 h-5" />
             </div>
-          </div>
+          </Card>
 
-          <div className="relative flex items-center gap-4 rounded-xl bg-white px-4 py-3 border border-slate-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 group">
-            <div className="absolute left-0 top-0 bottom-0 w-1 bg-violet-600 rounded-l-xl" />
+          <Card padding="none" className="relative flex min-h-[86px] items-center gap-3 overflow-hidden rounded-xl border border-slate-200 border-l-[4px] border-l-violet-500 bg-white px-3.5 py-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md group">
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('revertedApplications')}</p>
-              <p className="mt-0.5 text-xl font-extrabold text-violet-600">{applicationCount(revertedCount)}</p>
+              <p className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-500" title={t('revertedApplications')}>{t('revertedApplications')}</p>
+              <p className="mt-2.5 text-xl font-extrabold leading-none text-violet-600">{applicationCount(revertedCount)}</p>
             </div>
-            <div className="h-9 w-9 rounded-lg flex items-center justify-center border border-violet-100 bg-violet-50/60 text-violet-600 group-hover:scale-105 transition-transform shrink-0">
+            <div className="h-9 w-9 rounded-xl flex items-center justify-center border border-violet-100 bg-violet-50 text-violet-600 group-hover:scale-105 transition-transform shrink-0">
               <RotateCcw className="w-5 h-5" />
             </div>
-          </div>
+          </Card>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4.5 shadow-sm space-y-3.5">
@@ -451,7 +471,110 @@ export default function DepartmentCarsoulClient({
               <p className="text-[11px] text-slate-400 mt-0.5">{t('noApplicationsDesc')}</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              <div className="space-y-3 md:hidden">
+                {filteredSubmissions.map((app) => {
+                  const {
+                    isAppApproved,
+                    isAppRejected,
+                    isAppReverted,
+                    serviceName,
+                    propertyNo,
+                    applicationUpicId,
+                    isExternalPortalApp,
+                    paymentDataUnavailable,
+                    payableFee,
+                    isPaymentPendingClearance,
+                    isPaidExplicitly,
+                    canPayNow,
+                  } = getApplicationPresentation(app);
+
+                  const showFee = !isExternalPortalApp && !paymentDataUnavailable;
+                  const paymentLabel = payableFee <= 0
+                    ? (lang === "mr" ? "विनामूल्य" : lang === "hi" ? "निःशुल्क" : "Free")
+                    : isPaidExplicitly
+                      ? (lang === "mr" ? "प्राप्त" : lang === "hi" ? "प्राप्त" : "Paid")
+                      : isPaymentPendingClearance
+                        ? t('paymentClearancePending')
+                        : (lang === "mr" ? "बाकी" : lang === "hi" ? "लंबित" : "Pending");
+
+                  return (
+                    <article key={app.applicationNo} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => openDetails(app.applicationNo)}
+                            className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2 py-1 font-mono text-[11px] font-extrabold text-[#173B73] transition-colors hover:bg-blue-100"
+                            title={t('viewDetails')}
+                          >
+                            <FileText className="h-3.5 w-3.5 text-blue-600" />
+                            {app.applicationNo}
+                          </button>
+                          <h4 className="mt-2 text-sm font-extrabold leading-snug text-slate-900">{serviceName}</h4>
+                        </div>
+                      </div>
+
+                      {(propertyNo !== "—" || applicationUpicId !== "—") && (
+                        <div className="mt-2 space-y-0.5 text-[11px] font-medium text-slate-600">
+                          {propertyNo !== "—" && <p>{t('propertyNumber').replace(/[:.]\s*$/, '')}: <span className="font-mono font-semibold text-slate-800">{propertyNo}</span></p>}
+                          {applicationUpicId !== "—" && <p>{t('upicNumber').replace(/[:.]\s*$/, '')}: <span className="font-mono font-semibold text-slate-800">{applicationUpicId}</span></p>}
+                        </div>
+                      )}
+
+                      <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-y border-slate-100 py-3">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{t('submittedOn')}</p>
+                          <p className="mt-0.5 text-xs font-semibold text-slate-700">{formatSubmittedDate(app.submittedDate, lang)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{t('slaTimeline')}</p>
+                          <span className="mt-1 inline-flex rounded-md border border-blue-100 bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-blue-700">{app.sla} {t('days')}</span>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{t('statusAndStage')}</p>
+                          <div className="mt-1">
+                            {isAppApproved ? <StatusBadge value={true} activeLabel={t('approved')} />
+                              : isAppRejected ? <StatusBadge value={false} inactiveLabel={t('rejected')} />
+                                : isAppReverted ? <StatusBadge variant="warning" label={t('reverted')} />
+                                  : <StatusBadge variant="pending" label={t('pending')} />}
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{lang === "mr" ? "शासकीय शुल्क" : lang === "hi" ? "शासकीय शुल्क" : "Fee Payment"}</p>
+                          {showFee ? (
+                            <span className={`mt-1 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold ${isPaidExplicitly ? "border-emerald-200 bg-emerald-50 text-emerald-800" : payableFee <= 0 ? "border-slate-200 bg-slate-100 text-slate-600" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
+                              {isPaidExplicitly ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                              {paymentLabel}
+                            </span>
+                          ) : <span className="mt-1 inline-block text-xs font-semibold text-slate-400">—</span>}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex items-stretch gap-2">
+                        {isPaidExplicitly && (
+                          <button type="button" disabled={isReceiptLoading} onClick={() => handleViewReceipt(app.applicationNo)} className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60">
+                            <Printer className="h-3.5 w-3.5" />
+                            {lang === "mr" ? "पावती" : lang === "hi" ? "रसीद" : "Receipt"}
+                          </button>
+                        )}
+                        {!isPaidExplicitly && canPayNow && (
+                          <button type="button" onClick={() => openPayment(app.applicationNo)} className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700">
+                            <CreditCard className="h-3.5 w-3.5" />
+                            {lang === "mr" ? `शुल्क भरा (₹${payableFee})` : lang === "hi" ? `शुल्क भरें (₹${payableFee})` : `Pay Fee Now (₹${payableFee})`}
+                          </button>
+                        )}
+                        <button type="button" onClick={() => openDetails(app.applicationNo)} className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100">
+                          <Eye className="h-3.5 w-3.5" />
+                          {t('viewDetails')}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="text-[10px] font-black text-slate-400 uppercase tracking-wider border-b border-slate-100 bg-slate-50/50">
@@ -465,50 +588,20 @@ export default function DepartmentCarsoulClient({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredSubmissions.map((app, index) => {
-                    const isAppApproved = app.normalizedStatus === "approved";
-                    const isAppRejected = app.normalizedStatus === "rejected";
-                    const isAppReverted = app.normalizedStatus === "reverted";
-                    const serviceName = lang === "mr" && app.serviceNameLocal ? app.serviceNameLocal : app.serviceName;
-                    const propertyNo = app.propertyNo?.trim() || "—";
-                    const applicationUpicId = app.upicId?.trim() || "—";
-
-                    const matchedService = departments
-                      .flatMap((d) => d.services)
-                      .find((s) => {
-                        const sNameEn = typeof s.name === "string" ? s.name : (s.name as any)?.en;
-                        const sNameMr = typeof s.name === "object" ? (s.name as any)?.mr : undefined;
-                        const targetName = app.serviceName?.toLowerCase().trim();
-                        return (
-                          (sNameEn && sNameEn.toLowerCase().trim() === targetName) ||
-                          (sNameMr && sNameMr.toLowerCase().trim() === targetName) ||
-                          (s.serviceName && s.serviceName.toLowerCase().trim() === targetName)
-                        );
-                      });
-
-                    const hasExternalServiceUrl = !!(matchedService as any)?.serviceUrl;
-                    const isExternalPortalApp = hasExternalServiceUrl || !matchedService;
-                    const paymentDataUnavailable = app.paymentStatus === undefined;
-                    const payableFee = Number(app.payableFee ?? 0);
-                    const paymentStatus = app.paymentStatus?.trim().toUpperCase();
-                    const isPaymentPendingClearance = isPaymentClearancePending(app.paymentStatus);
-                    // A returned payment status is authoritative. In particular,
-                    // PENDING_CLEARANCE must never be converted to Paid from a
-                    // descriptive application-status string such as "payment received".
-                    const isPaidExplicitly = !isPaymentPendingClearance && (
-                      paidAppMap[app.applicationNo] === true ||
-                      paymentStatus === "SUCCESS" ||
-                      (paymentDataUnavailable && (
-                        app.status?.toLowerCase().includes("payment received") ||
-                        app.status?.toLowerCase().includes("payment success") ||
-                        app.status?.toLowerCase().includes("payment completed") ||
-                        app.status?.toLowerCase().includes("paid") ||
-                        app.status?.toLowerCase().includes("शुल्क प्राप्त")
-                      ))
-                    );
-                    const canPayNow = isPaymentActionAvailable({
-                      isPaymentAfterApproval: app.isPaymentAfterApproval,
-                      isApplicationApproved: isAppApproved,
-                    }) && !isPaymentPendingClearance;
+                    const {
+                      isAppApproved,
+                      isAppRejected,
+                      isAppReverted,
+                      serviceName,
+                      propertyNo,
+                      applicationUpicId,
+                      isExternalPortalApp,
+                      paymentDataUnavailable,
+                      payableFee,
+                      isPaymentPendingClearance,
+                      isPaidExplicitly,
+                      canPayNow,
+                    } = getApplicationPresentation(app);
 
                     const propLabel = t('propertyNumber').replace(/[:\.]\s*$/, '');
                     const upicLabel = t('upicNumber').replace(/[:\.]\s*$/, '');
@@ -640,7 +733,8 @@ export default function DepartmentCarsoulClient({
                   })}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
           {!isApplicationsLoading && !applicationsLoadFailed && paginationControls}
         </div>
@@ -761,7 +855,7 @@ export default function DepartmentCarsoulClient({
     <div className="mt-3 flex flex-col gap-3 md:mt-4">
       <div className="w-full lg:hidden">
         <div
-          className="mx-3 flex gap-2 overflow-x-auto px-3 pb-2 pt-1 sm:-mx-4 sm:px-4"
+          className="flex gap-2 overflow-x-auto px-3 pb-2 pt-1 sm:-mx-4 sm:px-4"
           style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
         >
           <button

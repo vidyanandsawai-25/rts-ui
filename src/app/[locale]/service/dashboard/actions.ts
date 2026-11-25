@@ -47,10 +47,6 @@ export type CitizenDashboardApplicationsData = Omit<CitizenDashboardData, 'depar
   error?: string;
 };
 
-export type CitizenDashboardApplicationsResponse = CitizenDashboardApplicationsData & {
-  routeState: CitizenDashboardRouteState;
-};
-
 export type CitizenDashboardPagination = {
   pageNumber: number;
   pageSize: number;
@@ -129,7 +125,7 @@ export type CitizenDashboardRouteState = {
   receipt: PaymentReceiptResult | null;
 };
 
-type CitizenDashboardRouteInput = {
+export type CitizenDashboardRouteInput = {
   details?: string;
   payment?: string;
   receipt?: string;
@@ -238,6 +234,18 @@ export async function getCitizenDashboardRouteState(
     paymentApplication: receipt ? null : paymentApplication,
     receipt,
   };
+}
+
+/**
+ * Loads only URL-driven overlays after the application list is already in the
+ * browser. Keeping this separate prevents details, receipt, and department
+ * navigation from reloading the citizen's complete UPIC application list.
+ */
+export async function getCitizenDashboardRouteStateAction(
+  applications: RtsMisDashboardUserApplicationItem[],
+  input: CitizenDashboardRouteInput = {}
+): Promise<CitizenDashboardRouteState> {
+  return getCitizenDashboardRouteState(applications, input);
 }
 
 type ExternalServiceNavigationActionResult =
@@ -535,15 +543,9 @@ async function getCitizenDashboardApplicationsData(
  */
 export async function getCitizenDashboardApplicationsAction(
   requestedPageNumber?: number,
-  cuidParam?: string,
-  routeInput: CitizenDashboardRouteInput = {}
-): Promise<CitizenDashboardApplicationsResponse> {
-  const applications = await getCitizenDashboardApplicationsData(requestedPageNumber, cuidParam);
-  const routeState = applications.error
-    ? emptyCitizenDashboardRouteState
-    : await getCitizenDashboardRouteState(applications.userApplications, routeInput);
-
-  return { ...applications, routeState };
+  cuidParam?: string
+): Promise<CitizenDashboardApplicationsData> {
+  return getCitizenDashboardApplicationsData(requestedPageNumber, cuidParam);
 }
 
 /** Loads the logged-in citizen's MIS applications from the server-only profile cookie or Aaple Sarkar CUID. */
