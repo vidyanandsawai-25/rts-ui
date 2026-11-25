@@ -756,7 +756,7 @@ export function CitizenLoginForm({ locale, ulbData }: CitizenLoginFormProps) {
                   )}
                 </div>
                 <form onSubmit={handleVerifyOtp} className="space-y-4">
-                  <Input label={t('otp.enterOtp')} placeholder={t('otp.otpPh')} type="text" inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} className="text-center tracking-[0.35em] font-mono text-lg" fullWidth required />
+                  <Input label={t('otp.enterOtp')} placeholder={t('otp.otpPh')} type="text" inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} className={`${citizenLoginInputClass} !text-center tracking-[0.35em] font-mono text-lg`} fullWidth required />
                   <Button type="submit" className="w-full h-11 sm:h-12 bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg text-base rounded-md transition-colors font-semibold cursor-pointer" isLoading={isPending}>
                     {t('otp.verify')}
                   </Button>
