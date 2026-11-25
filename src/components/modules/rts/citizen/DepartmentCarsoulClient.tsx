@@ -505,20 +505,30 @@ export default function DepartmentCarsoulClient({
                           <button
                             type="button"
                             onClick={() => openDetails(app.applicationNo)}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2 py-1 font-mono text-[11px] font-extrabold text-[#173B73] transition-colors hover:bg-blue-100"
+                            className="group inline-flex items-center gap-1.5 rounded-md border border-blue-200/80 bg-blue-50/90 px-2.5 py-1 font-mono text-xs font-extrabold text-[#173B73] shadow-2xs transition-all hover:bg-blue-100 hover:shadow-xs"
                             title={t('viewDetails')}
                           >
-                            <FileText className="h-3.5 w-3.5 text-blue-600" />
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-blue-600 transition-transform group-hover:scale-110" />
                             {app.applicationNo}
                           </button>
-                          <h4 className="mt-2 text-sm font-extrabold leading-snug text-slate-900">{serviceName}</h4>
+                          <h4 className="mt-2 text-sm font-bold leading-snug text-slate-900">{serviceName}</h4>
                         </div>
                       </div>
 
                       {(propertyNo !== "—" || applicationUpicId !== "—") && (
-                        <div className="mt-2 space-y-0.5 text-[11px] font-medium text-slate-600">
-                          {propertyNo !== "—" && <p>{t('propertyNumber').replace(/[:.]\s*$/, '')}: <span className="font-mono font-semibold text-slate-800">{propertyNo}</span></p>}
-                          {applicationUpicId !== "—" && <p>{t('upicNumber').replace(/[:.]\s*$/, '')}: <span className="font-mono font-semibold text-slate-800">{applicationUpicId}</span></p>}
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {propertyNo !== "—" && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-slate-100 px-2 py-0.5 text-[11px] font-medium leading-none text-slate-600">
+                              <span className="font-normal text-slate-400">{t('propertyNumber').replace(/[:.]\s*$/, '')}:</span>
+                              <span className="font-mono font-semibold text-slate-700">{propertyNo}</span>
+                            </span>
+                          )}
+                          {applicationUpicId !== "—" && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-slate-100 px-2 py-0.5 text-[11px] font-medium leading-none text-slate-600">
+                              <span className="font-normal text-slate-400">{t('upicNumber').replace(/[:.]\s*$/, '')}:</span>
+                              <span className="font-mono font-semibold text-slate-700">{applicationUpicId}</span>
+                            </span>
+                          )}
                         </div>
                       )}
 
