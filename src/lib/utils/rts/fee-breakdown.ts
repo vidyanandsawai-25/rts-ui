@@ -2,6 +2,12 @@ import type { RtsFeeEvaluationResult, RtsFeeMatchedCondition, RtsFeeMatchedRule 
 
 export type FeeBreakdownField = { label: string; options?: Record<string, string> };
 export type FeeBreakdownLine = { label: string; amount: number; details: string[] };
+export type FeeBreakdownOptions = {
+  /** Whether rule predicates such as "more than 0" are shown to the viewer. */
+  includeMatchedConditionDetails?: boolean;
+  /** Whether a matched condition's operator/threshold is included in its detail. */
+  includeConditionComparison?: boolean;
+};
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 export function escapeFeeBreakdownHtml(value: string): string {
@@ -66,13 +72,11 @@ function conditionDetail(
   fields: Map<number, FeeBreakdownField>,
   evaluationDate: string | undefined,
   locale: string,
-  t: Translate
+  t: Translate,
+  includeConditionComparison: boolean
 ): string | null {
   const field = fields.get(condition.fieldDefinitionId);
   const fieldName = field?.label || t('yourDetail');
-  if (condition.comparisonOperator.toUpperCase().startsWith('DATE_AGE_DAYS_')) {
-    return dateAgeDetail(condition, fieldName, evaluationDate, locale, t);
-  }
 
   let actual = displayValue(condition.actualValue, field);
   if (/^\d{4}-\d{2}-\d{2}$/.test(actual) && Number.isFinite(Date.parse(`${actual}T00:00:00Z`))) {
@@ -81,6 +85,11 @@ function conditionDetail(
     }).format(new Date(`${actual}T00:00:00Z`));
   }
   if (!actual) return null;
+  if (!includeConditionComparison) return t('appliedOn', { field: fieldName, value: actual });
+
+  if (condition.comparisonOperator.toUpperCase().startsWith('DATE_AGE_DAYS_')) {
+    return dateAgeDetail(condition, fieldName, evaluationDate, locale, t);
+  }
   const op = condition.comparisonOperator.trim();
   if (op === '=' || condition.expectedValue.startsWith('DATE_PARTS:') || condition.expectedValue.startsWith('DATETIME_PARTS:')) {
     return t('appliedOn', { field: fieldName, value: actual });
@@ -99,7 +108,9 @@ function ruleLine(
   fields: Map<number, FeeBreakdownField>,
   evaluationDate: string | undefined,
   locale: string,
-  t: Translate
+  t: Translate,
+  includeMatchedConditionDetails: boolean,
+  includeConditionComparison: boolean
 ): FeeBreakdownLine {
   const kind = rule.ruleActionType === 'BASE_FEE' ? t('baseFee') : t('addonFee');
   const fieldId = rule.quantityFieldDefinitionId ?? rule.matchedConditions?.[0]?.fieldDefinitionId;
@@ -118,9 +129,11 @@ function ruleLine(
     details.push(t('percentageCalculation', { base: currency(rule.percentageBaseAmount), rate: number(rate) }));
   }
 
-  for (const condition of rule.matchedConditions ?? []) {
-    const detail = conditionDetail(condition, fields, evaluationDate, locale, t);
-    if (detail && !details.includes(detail)) details.push(detail);
+  if (includeMatchedConditionDetails) {
+    for (const condition of rule.matchedConditions ?? []) {
+      const detail = conditionDetail(condition, fields, evaluationDate, locale, t, includeConditionComparison);
+      if (detail && !details.includes(detail)) details.push(detail);
+    }
   }
   if (details.length === 0 && type === 'FIXED') details.push(t('fixedCharge'));
   return { label, amount: rule.amount, details };
@@ -131,8 +144,11 @@ export function buildFeeBreakdownLines(
   serviceFee: number,
   fields: Map<number, FeeBreakdownField>,
   locale: string,
-  t: Translate
+  t: Translate,
+  options: FeeBreakdownOptions = {}
 ): FeeBreakdownLine[] {
+  const includeMatchedConditionDetails = options.includeMatchedConditionDetails ?? true;
+  const includeConditionComparison = options.includeConditionComparison ?? true;
   if ((estimate?.payableAmount ?? serviceFee) <= 0) return [];
   if (!estimate || estimate.usedServiceFeeFallback) {
     const baseAmount = estimate?.baseFee ?? serviceFee;
@@ -141,12 +157,12 @@ export function buildFeeBreakdownLines(
     };
     const addons = (estimate?.matchedRules ?? [])
       .filter((rule) => rule.ruleActionType === 'ADDON_FEE' && rule.amount > 0)
-      .map((rule) => ruleLine(rule, fields, estimate?.evaluationDate, locale, t));
+      .map((rule) => ruleLine(rule, fields, estimate?.evaluationDate, locale, t, includeMatchedConditionDetails, includeConditionComparison));
     return [baseLine, ...addons];
   }
 
   const lines = estimate.matchedRules
     .filter((rule) => rule.ruleActionType === 'BASE_FEE' || rule.amount > 0)
-    .map((rule) => ruleLine(rule, fields, estimate.evaluationDate, locale, t));
+    .map((rule) => ruleLine(rule, fields, estimate.evaluationDate, locale, t, includeMatchedConditionDetails, includeConditionComparison));
   return lines.length ? lines : [{ label: t('baseFee'), amount: estimate.baseFee, details: [] }];
 }

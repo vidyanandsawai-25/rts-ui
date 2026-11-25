@@ -1827,7 +1827,10 @@ export default function DynamicServiceFormClient({
       defaultServiceFee,
       feeFieldsByDefinitionId,
       language,
-      (key, values) => t(`confirmation.fee.${key}`, values)
+      (key, values) => t(`confirmation.fee.${key}`, values),
+      // Matched form-rule details are implementation detail in the citizen
+      // confirmation; show only the resulting charge and calculation.
+      { includeMatchedConditionDetails: false }
     );
     const breakdownRows = breakdownLines
       .map(
