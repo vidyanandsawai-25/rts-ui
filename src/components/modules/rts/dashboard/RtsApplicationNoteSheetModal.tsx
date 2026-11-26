@@ -19,6 +19,7 @@ import { useLocale } from 'next-intl';
 
 import { Badge, type BadgeVariant, Button, Modal } from '@/components/common';
 import { getUlbDataFromCookies } from '@/lib/utils/cookie';
+import { getAdminRtsDocumentViewUrl } from '@/lib/api/rts/rtsdocument.client';
 import {
   fetchDscMetadataAction,
   fetchTrackApplicationHistoryAction,
@@ -29,6 +30,7 @@ import type { RtsApplicationProcessDrawerRecord } from '@/components/modules/rts
 import type {
   RtsApplicationApprovalStage,
   RtsApplicationDocumentItem,
+  RtsStageDocumentItem,
 } from '@/types/rts/application-approval.types';
 import type { DigitalSignatureMetadata } from '@/types/rts/certificate.types';
 
@@ -37,6 +39,7 @@ export interface RtsApplicationNoteSheetModalProps {
   onClose: () => void;
   record: RtsApplicationProcessDrawerRecord | null;
   data: RtsApplicationProcessData | null;
+  stageDocuments?: RtsStageDocumentItem[];
 }
 
 export default function RtsApplicationNoteSheetModal({
@@ -44,6 +47,7 @@ export default function RtsApplicationNoteSheetModal({
   onClose,
   record,
   data,
+  stageDocuments = [],
 }: RtsApplicationNoteSheetModalProps) {
   const printContainerRef = useRef<HTMLDivElement>(null);
   const [logoError, setLogoError] = useState(false);
@@ -180,6 +184,16 @@ export default function RtsApplicationNoteSheetModal({
   // Gather ONLY actually attached / uploaded documents
   const attachedDocuments: RtsApplicationDocumentItem[] = (data?.details?.documents || []).filter(
     (doc: RtsApplicationDocumentItem) => doc.isUploaded && Boolean(doc.documentGuid)
+  );
+
+  const stageEvidenceGroups = stageDocuments.reduce<Record<string, RtsStageDocumentItem[]>>(
+    (groups, document) => {
+      const stageId = document.approvalFlowStageId ?? document.stageId;
+      const key = stageId ? `stage-${stageId}` : 'unassigned';
+      (groups[key] ??= []).push(document);
+      return groups;
+    },
+    {}
   );
 
   // Determine if final approval is actually completed
@@ -677,12 +691,83 @@ export default function RtsApplicationNoteSheetModal({
               </div>
             )}
 
-            {/* 3. Stage-wise Officer Decisions & Verified Digital Signatures (Unified Master Audit Table) */}
+            {/* 3. Stage-wise inspection evidence, including site photos when present. */}
+            {stageDocuments.length > 0 && (
+              <div className="mb-2.5 break-inside-avoid">
+                <div className="flex items-center gap-1.5 mb-1 pb-0.5 border-b border-slate-800 text-slate-950 font-sans">
+                  <Layers className="w-3.5 h-3.5 text-[#0f3d62]" />
+                  <h3 className="font-bold text-[11px] uppercase tracking-wide">
+                    ३. टप्पानिहाय तपासणी कागदपत्रे व स्थल छायाचित्रे (Stage-wise Inspection Evidence)
+                  </h3>
+                </div>
+                <div className="space-y-1.5">
+                  {Object.entries(stageEvidenceGroups).map(([stageKey, evidence]) => {
+                    const firstDocument = evidence[0];
+                    const stageId = firstDocument.approvalFlowStageId ?? firstDocument.stageId;
+                    const configuredStage = stages.find((stage) => stage.approvalFlowStageId === stageId);
+                    const stageName = firstDocument.stageName || configuredStage?.stageName ||
+                      (stageKey === 'unassigned' ? 'टप्प्याची माहिती प्रलंबित (Stage metadata pending)' : 'कार्यप्रवाह टप्पा (Workflow stage)');
+                    const stageOrder = firstDocument.stageOrder ?? configuredStage?.stageOrder;
+
+                    return (
+                      <div key={stageKey} className="border border-slate-300 rounded overflow-hidden font-sans">
+                        <div className="flex items-center justify-between gap-2 bg-slate-100 px-2 py-0.5 text-[9.5px]">
+                          <span className="font-bold text-slate-900">
+                            {stageOrder ? `${stageOrder}. ` : ''}{stageName}
+                          </span>
+                          <span className="font-semibold text-slate-600">{evidence.length} evidence item{evidence.length === 1 ? '' : 's'}</span>
+                        </div>
+                        <table className="w-full text-[9px] text-left border-collapse">
+                          <thead className="bg-slate-50 text-slate-700">
+                            <tr>
+                              <th className="p-1 border-b border-r border-slate-200 w-7 text-center">#</th>
+                              <th className="p-1 border-b border-r border-slate-200">Document / Photo</th>
+                              <th className="p-1 border-b border-r border-slate-200 w-28">Officer</th>
+                              <th className="p-1 border-b border-slate-200 w-32">Remarks</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {evidence.map((document, index) => {
+                              const fileName = document.documentTitle || document.originalFileName || document.fileName || '-';
+                              const isPhoto = document.evidenceType?.toLowerCase().includes('photo') || /\.(jpe?g|png|webp|heic)$/i.test(document.originalFileName || document.fileName || '');
+                              return (
+                                <tr key={document.bindingId || document.documentGuid || index} className="border-b border-slate-200 last:border-none">
+                                  <td className="p-1 text-center border-r border-slate-200">{index + 1}</td>
+                                  <td className="p-1 border-r border-slate-200">
+                                    <div className="flex items-center gap-1.5">
+                                      {isPhoto && document.documentGuid ? (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img
+                                          src={getAdminRtsDocumentViewUrl(document.documentGuid)}
+                                          alt={fileName}
+                                          className="h-9 w-12 rounded border border-slate-300 object-cover print:h-8 print:w-10"
+                                        />
+                                      ) : null}
+                                      <span className="font-semibold text-slate-900">{fileName}</span>
+                                      {isPhoto && <span className="text-[8px] font-bold text-emerald-700">Site photo</span>}
+                                    </div>
+                                    {document.caption && <p className="text-[8px] text-slate-600">{document.caption}</p>}
+                                  </td>
+                                  <td className="p-1 border-r border-slate-200">{document.uploadedByFullName || document.uploadedByUserName || '-'}</td>
+                                  <td className="p-1">{document.remarks || '-'}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* 4. Stage-wise Officer Decisions & Verified Digital Signatures (Unified Master Audit Table) */}
             <div className="mb-2.5">
               <div className="flex items-center gap-1.5 mb-1 pb-0.5 border-b border-slate-800 text-slate-950 font-sans">
                 <Award className="w-3.5 h-3.5 text-[#0f3d62]" />
                 <h3 className="font-bold text-[11px] uppercase tracking-wide">
-                  ३. टप्पानिहाय अधिकारी टिप्पणी व डिजिटल मान्यता नोंद (Stage-wise Officer Remarks & Verified Signatures)
+                  ४. टप्पानिहाय अधिकारी टिप्पणी व डिजिटल मान्यता नोंद (Stage-wise Officer Remarks & Verified Signatures)
                 </h3>
               </div>
 
@@ -812,7 +897,7 @@ export default function RtsApplicationNoteSheetModal({
               )}
             </div>
 
-            {/* 4. Final Approving Authority DSC Signature Block & Official Municipal Seal (Single Master Block) */}
+            {/* 5. Final Approving Authority DSC Signature Block & Official Municipal Seal (Single Master Block) */}
             <div className="mt-2.5 pt-2 border-t-2 border-slate-900 break-inside-avoid font-sans">
               <div className="flex items-center gap-1.5 mb-1.5 text-slate-950">
                 {isFinalApprovalDone ? (
@@ -822,8 +907,8 @@ export default function RtsApplicationNoteSheetModal({
                 )}
                 <h3 className="font-bold text-[11px] uppercase tracking-wide">
                   {isFinalApprovalDone
-                    ? `४. ${finalOfficerDesignation} अंतिम डिजिटल स्वाक्षरी व अधिकृत शिक्का (Official DSC Approval & Seal)`
-                    : `४. ${finalOfficerDesignation} अंतिम स्वाक्षरी व अधिकृत शिक्का (Final Approval & Authority Seal)`}
+                    ? `५. ${finalOfficerDesignation} अंतिम डिजिटल स्वाक्षरी व अधिकृत शिक्का (Official DSC Approval & Seal)`
+                    : `५. ${finalOfficerDesignation} अंतिम स्वाक्षरी व अधिकृत शिक्का (Final Approval & Authority Seal)`}
                 </h3>
               </div>
 

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Modal, OfficialCertificateSheet } from "@/components/common";
+import RtsDscSigningDialog from "./RtsDscSigningDialog";
 import {
   getCertificatePreviewAction,
   issueCertificateAction,
@@ -61,6 +62,7 @@ export default function RtsCertificateApprovalModal({
   const [uploadedDocGuid, setUploadedDocGuid] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [uploadedFileSize, setUploadedFileSize] = useState<number | null>(null);
+  const [isDscSigningOpen, setIsDscSigningOpen] = useState(false);
 
   const isManualMode = previewData?.certificateType === 2;
 
@@ -166,7 +168,7 @@ export default function RtsCertificateApprovalModal({
     }));
   };
 
-  const handleIssueCertificate = () => {
+  const validateCertificateIssue = () => {
     const isManual = isManualMode;
 
     // Validate mandatory officer fields from template configuration (only in non-manual mode)
@@ -176,7 +178,7 @@ export default function RtsCertificateApprovalModal({
           toast.warning(
             t("enterField", { field: getOfficerFieldLabel(field) })
           );
-          return;
+          return false;
         }
       }
     }
@@ -184,15 +186,22 @@ export default function RtsCertificateApprovalModal({
     const finalRemark = (officerInputs["OfficerRemark"] || officerInputs["OfficerRemarks"] || "").trim();
     if (!finalRemark && (!previewData?.requiredOfficerFields || previewData.requiredOfficerFields.length === 0 || isManual)) {
       toast.warning(t("officerRemarkRequired"));
-      return;
+      return false;
     }
 
     if (isManual && !uploadedDocGuid) {
       toast.warning(
         t("manualFileRequired")
       );
-      return;
+      return false;
     }
+
+    return true;
+  };
+
+  const issueCertificate = (signAndApprove: boolean) => {
+    const isManual = isManualMode;
+    const finalRemark = (officerInputs["OfficerRemark"] || officerInputs["OfficerRemarks"] || "").trim();
 
     startTransition(async () => {
       const res = await issueCertificateAction(
@@ -200,7 +209,7 @@ export default function RtsCertificateApprovalModal({
         officerInputs,
         undefined,
         finalRemark,
-        false,
+        signAndApprove,
         isManual ? 2 : 1,
         uploadedDocGuid || undefined
       );
@@ -213,6 +222,28 @@ export default function RtsCertificateApprovalModal({
         toast.error(res.error || t("issueFailed"));
       }
     });
+  };
+
+  const handleIssueCertificate = () => {
+    if (!validateCertificateIssue()) return;
+
+    // Manual certificates use the uploaded departmental document. Digital
+    // certificates must pass the DSC readiness and confirmation dialog first.
+    if (!isManualMode) {
+      setIsDscSigningOpen(true);
+      return;
+    }
+
+    issueCertificate(false);
+  };
+
+  const handleDigitalSignAndIssue = () => {
+    if (!validateCertificateIssue()) {
+      setIsDscSigningOpen(false);
+      return;
+    }
+
+    issueCertificate(true);
   };
 
   return (
@@ -622,6 +653,13 @@ export default function RtsCertificateApprovalModal({
           </div>
         </div>
       </div>
+      <RtsDscSigningDialog
+        isOpen={isDscSigningOpen}
+        applicationNo={applicationNo}
+        isSigning={isPending}
+        onClose={() => setIsDscSigningOpen(false)}
+        onSignAndIssue={handleDigitalSignAndIssue}
+      />
     </Modal>
   );
 }

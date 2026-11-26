@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   Award,
   Check,
@@ -81,6 +81,7 @@ import {
 import type {
   RtsApplicationApprovalFieldValuePayload,
   RtsApplicationViewDetailField,
+  RtsStageDocumentItem,
 } from '@/types/rts/application-approval.types';
 import { toast } from 'sonner';
 
@@ -243,6 +244,11 @@ export default function RtsApplicationProcessDrawer({
     locale === 'mr' ? 'mr-IN' : locale === 'hi' ? 'hi-IN' : 'en-IN'
   );
   const { confirm } = useConfirm();
+  const getApprovalFailureMessage = (result: { errorCode?: string; message?: string }) => {
+    if (result.errorCode === 'AUTHENTICATION_REQUIRED') return t('approvalSessionExpired');
+    if (result.errorCode === 'OFFICER_ACCESS_DENIED') return t('officerAccessDenied');
+    return result.message || t('actionFailed');
+  };
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
     getInitialOpenGroups(data, t('generalDetails'))
   );
@@ -258,7 +264,7 @@ export default function RtsApplicationProcessDrawer({
   );
   const [isNoteSheetOpen, setIsNoteSheetOpen] = useState(false);
   const [isStageDocsModalOpen, setIsStageDocsModalOpen] = useState(false);
-  const [stageDocsCount, setStageDocsCount] = useState<number>(0);
+  const [stageDocuments, setStageDocuments] = useState<RtsStageDocumentItem[]>([]);
   const [isOfflinePaymentModalOpen, setIsOfflinePaymentModalOpen] = useState(false);
   const [receiptModalData, setReceiptModalData] = useState<PaymentReceiptResult | null>(null);
   const [isReceiptLoading, setIsReceiptLoading] = useState(false);
@@ -270,6 +276,7 @@ export default function RtsApplicationProcessDrawer({
   const accessToastKey = useRef<string | null>(null);
 
   const applicationId = record?.applicationId;
+  const stageDocsCount = stageDocuments.length;
 
   const loading = Boolean(open && record && !data);
 
@@ -466,17 +473,19 @@ export default function RtsApplicationProcessDrawer({
   const headerStage = verification?.stageName || (loading ? t('loading') : t('processTitle'));
   const headerApplicationNo = verification?.applicationNo || record?.appId || '';
 
-  useEffect(() => {
-    if (open && applicationId) {
-      getRtsStageDocumentsAction(applicationId)
-        .then((res) => {
-          if (res.success && res.data) {
-            setStageDocsCount(res.data.length);
-          }
-        })
-        .catch(() => { });
+  const refreshStageDocuments = useCallback(async () => {
+    if (!applicationId) {
+      setStageDocuments([]);
+      return;
     }
-  }, [open, applicationId]);
+
+    const res = await getRtsStageDocumentsAction(applicationId);
+    if (res.success) setStageDocuments(res.data ?? []);
+  }, [applicationId]);
+
+  useEffect(() => {
+    if (open) void refreshStageDocuments();
+  }, [open, refreshStageDocuments]);
 
   const activeDocument =
     documents[Math.min(activeDocumentIndex, Math.max(documents.length - 1, 0))] ?? null;
@@ -648,11 +657,7 @@ export default function RtsApplicationProcessDrawer({
               : await revertApprovalApplicationAction(applicationId, decisionRemark);
 
       if (!result.success) {
-        toast.error(
-          result.errorCode === 'OFFICER_ACCESS_DENIED'
-            ? t('officerAccessDenied')
-            : result.message || t('actionFailed')
-        );
+        toast.error(getApprovalFailureMessage(result));
         return;
       }
 
@@ -701,11 +706,7 @@ export default function RtsApplicationProcessDrawer({
       const result = await verifyAndCorrectApprovalAction(applicationId, officerRemark, fieldValue);
 
       if (!result.success) {
-        toast.error(
-          result.errorCode === 'OFFICER_ACCESS_DENIED'
-            ? t('officerAccessDenied')
-            : result.message || t('actionFailed')
-        );
+        toast.error(getApprovalFailureMessage(result));
         return;
       }
 
@@ -915,7 +916,7 @@ export default function RtsApplicationProcessDrawer({
                   </Button>
                 )}
 
-                {/* Stage Scrutiny Documents */}
+                {/* Inspection documents and site photos */}
                 {(Boolean(verification?.canUploadDocument) || stageDocsCount > 0) && (
                   <Button
                     type="button"
@@ -926,8 +927,8 @@ export default function RtsApplicationProcessDrawer({
                     className="rounded-lg px-3 text-xs font-bold text-indigo-800 border-indigo-300 bg-indigo-50 hover:bg-indigo-100"
                   >
                     {verification?.canUploadDocument
-                      ? `कागदपत्रे अपलोड / पहा ${stageDocsCount > 0 ? `(${stageDocsCount})` : ''}`
-                      : `कागदपत्रे पहा (${stageDocsCount})`}
+                      ? `तपासणी पुरावे अपलोड / पहा ${stageDocsCount > 0 ? `(${stageDocsCount})` : ''}`
+                      : `तपासणी पुरावे पहा (${stageDocsCount})`}
                   </Button>
                 )}
               </div>
@@ -1664,6 +1665,7 @@ export default function RtsApplicationProcessDrawer({
         onClose={() => setIsNoteSheetOpen(false)}
         record={record}
         data={data}
+        stageDocuments={stageDocuments}
       />
 
       {isOfflinePaymentModalOpen && applicationId && (
@@ -1753,8 +1755,15 @@ export default function RtsApplicationProcessDrawer({
           applicationNo={headerApplicationNo}
           applicantName={applicantName}
           canUpload={Boolean(verification?.canUploadDocument)}
+          currentStage={verification ? {
+            id: verification.stageId,
+            order: verification.stageOrder,
+            name: verification.stageName,
+          } : null}
+          stages={data?.stages?.approvalStages ?? []}
+          onDocumentsChange={(documents) => setStageDocuments(documents)}
           onDocumentUploaded={() => {
-            setStageDocsCount((c) => c + 1);
+            void refreshStageDocuments();
             onRefresh?.();
           }}
         />

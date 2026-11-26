@@ -779,7 +779,6 @@ export default function DepartmentCarsoulClient({
                 'replace'
               );
             }}
-            onPaymentTerminal={closePayment}
           />
         )}
 

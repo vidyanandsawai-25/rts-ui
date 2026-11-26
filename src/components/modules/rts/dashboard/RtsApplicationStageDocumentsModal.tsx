@@ -6,7 +6,9 @@ import {
   Download,
   Eye,
   FileText,
+  ImageIcon,
   LoaderCircle,
+  MapPin,
   Paperclip,
   Upload,
   User,
@@ -23,7 +25,10 @@ import {
   getAdminRtsDocumentDownloadUrl,
   getAdminRtsDocumentViewUrl,
 } from '@/lib/api/rts/rtsdocument.client';
-import type { RtsStageDocumentItem } from '@/types/rts/application-approval.types';
+import type {
+  RtsApplicationApprovalStage,
+  RtsStageDocumentItem,
+} from '@/types/rts/application-approval.types';
 import RtsApplicationDocumentView from './RtsApplicationDocumentView';
 
 interface RtsApplicationStageDocumentsModalProps {
@@ -33,7 +38,10 @@ interface RtsApplicationStageDocumentsModalProps {
   applicationNo: string;
   applicantName?: string;
   canUpload: boolean;
+  currentStage?: { id?: number | null; order?: number | null; name?: string | null } | null;
+  stages?: RtsApplicationApprovalStage[];
   onDocumentUploaded?: () => void;
+  onDocumentsChange?: (documents: RtsStageDocumentItem[]) => void;
 }
 
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
@@ -60,6 +68,16 @@ function formatDateTime(isoString: string | null | undefined, locale: string): s
   }
 }
 
+function isSitePhoto(document: RtsStageDocumentItem): boolean {
+  if (document.evidenceType?.toLowerCase().includes('photo')) return true;
+  return /\.(jpe?g|png|webp|heic)$/i.test(document.originalFileName || document.fileName || '');
+}
+
+function getDocumentStageKey(document: RtsStageDocumentItem): string {
+  const stageId = document.approvalFlowStageId ?? document.stageId;
+  return stageId ? `stage-${stageId}` : 'unassigned';
+}
+
 export default function RtsApplicationStageDocumentsModal({
   isOpen,
   onClose,
@@ -67,7 +85,10 @@ export default function RtsApplicationStageDocumentsModal({
   applicationNo,
   applicantName,
   canUpload,
+  currentStage,
+  stages = [],
   onDocumentUploaded,
+  onDocumentsChange,
 }: RtsApplicationStageDocumentsModalProps) {
   const locale = useLocale();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -95,6 +116,7 @@ export default function RtsApplicationStageDocumentsModal({
       const res = await getRtsStageDocumentsAction(applicationId);
       if (res.success && res.data) {
         setDocuments(res.data);
+        onDocumentsChange?.(res.data);
       }
     } catch {
       // silently fail or leave empty
@@ -150,6 +172,13 @@ export default function RtsApplicationStageDocumentsModal({
         formData.append('file', selectedFile);
         formData.append('documentTitle', documentTitle.trim() || selectedFile.name);
         formData.append('remarks', remarks.trim());
+        if (currentStage?.id) formData.append('approvalFlowStageId', String(currentStage.id));
+        if (currentStage?.order) formData.append('stageOrder', String(currentStage.order));
+        if (currentStage?.name) formData.append('stageName', currentStage.name);
+        formData.append(
+          'evidenceType',
+          /\.(jpe?g|png|webp|heic)$/i.test(selectedFile.name) ? 'SitePhoto' : 'InspectionDocument'
+        );
 
         const res = await uploadRtsStageDocumentAction(formData);
 
@@ -174,7 +203,11 @@ export default function RtsApplicationStageDocumentsModal({
         if (fileInputRef.current) fileInputRef.current.value = '';
 
         // Add newly uploaded doc to list
-        setDocuments((prev) => [res.document!, ...prev]);
+        setDocuments((prev) => {
+          const next = [res.document!, ...prev];
+          onDocumentsChange?.(next);
+          return next;
+        });
 
         onDocumentUploaded?.();
       } catch (err) {
@@ -182,6 +215,15 @@ export default function RtsApplicationStageDocumentsModal({
       }
     });
   };
+
+  const evidenceGroups = documents.reduce<Record<string, RtsStageDocumentItem[]>>(
+    (groups, document) => {
+      const key = getDocumentStageKey(document);
+      (groups[key] ??= []).push(document);
+      return groups;
+    },
+    {}
+  );
 
   if (!isOpen) return null;
 
@@ -192,8 +234,8 @@ export default function RtsApplicationStageDocumentsModal({
         onClose={onClose}
         title={
           locale === 'mr'
-            ? 'तपासणी कागदपत्रे (Scrutiny Documents)'
-            : 'Stage Scrutiny Documents'
+            ? 'टप्पानिहाय तपासणी कागदपत्रे व स्थल छायाचित्रे'
+            : 'Inspection Documents & Site Photos'
         }
         maxWidth="lg"
       >
@@ -216,13 +258,22 @@ export default function RtsApplicationStageDocumentsModal({
             )}
           </div>
 
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900">
+            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+            <p>
+              {locale === 'mr'
+                ? 'टप्प्याची माहिती व फोटोचे तपशील उपलब्ध झाल्यावर पुरावे आपोआप टप्प्यानुसार गटबद्ध केले जातील. जुन्या नोंदी सध्या एकत्र दाखवल्या आहेत.'
+                : 'Evidence will group by workflow stage automatically when the API provides stage metadata. Existing records are shown together until then.'}
+            </p>
+          </div>
+
           {/* Upload Form Section (If current officer stage has permission) */}
           {canUpload && (
             <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 shadow-sm">
               <div className="mb-3 flex items-center gap-2 border-b border-indigo-200 pb-2">
                 <Upload className="h-4 w-4 text-indigo-700" />
                 <h3 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950">
-                  {locale === 'mr' ? 'नवीन कागदपत्र अपलोड करा' : 'Upload New Scrutiny Document'}
+                  {locale === 'mr' ? 'नवीन तपासणी पुरावा अपलोड करा' : 'Upload Inspection Evidence'}
                 </h3>
               </div>
 
@@ -243,7 +294,7 @@ export default function RtsApplicationStageDocumentsModal({
                       className="mt-1 block w-full text-xs font-medium text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-2 file:text-xs file:font-bold file:text-white hover:file:bg-indigo-700 focus:outline-none"
                     />
                     <p className="mt-1 text-[10px] font-semibold text-slate-500">
-                      PDF, JPG, PNG, DOCX (कमाल: 20 MB)
+                      PDF, JPG, PNG, DOCX (maximum: 20 MB)
                     </p>
                   </div>
 
@@ -315,8 +366,8 @@ export default function RtsApplicationStageDocumentsModal({
                 <Paperclip className="h-4 w-4 text-blue-600" />
                 <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
                   {locale === 'mr'
-                    ? 'अपलोड केलेली तपासणी कागदपत्रे'
-                    : 'Uploaded Scrutiny Documents'}
+                    ? 'टप्पानिहाय तपासणी पुरावे'
+                    : 'Stage-wise inspection evidence'}
                 </h3>
                 <span className="inline-flex h-5 items-center justify-center rounded-full bg-blue-100 px-2 text-[10px] font-extrabold text-blue-800">
                   {documents.length}
@@ -348,15 +399,39 @@ export default function RtsApplicationStageDocumentsModal({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                {documents.map((doc, idx) => (
+              <div className="space-y-3">
+                {Object.entries(evidenceGroups).map(([stageKey, evidence]) => {
+                  const firstDocument = evidence[0];
+                  const stageId = firstDocument.approvalFlowStageId ?? firstDocument.stageId;
+                  const configuredStage = stages.find((stage) => stage.approvalFlowStageId === stageId);
+                  const stageName = firstDocument.stageName || configuredStage?.stageName ||
+                    (stageKey === 'unassigned'
+                      ? (locale === 'mr' ? 'टप्प्याची माहिती प्रलंबित' : 'Stage metadata pending')
+                      : (locale === 'mr' ? 'कार्यप्रवाह टप्पा' : 'Workflow stage'));
+                  const stageOrder = firstDocument.stageOrder ?? configuredStage?.stageOrder;
+
+                  return (
+                    <section key={stageKey} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                      <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2">
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-extrabold uppercase tracking-wide text-indigo-700">
+                            {stageOrder ? `${locale === 'mr' ? 'टप्पा' : 'Stage'} ${stageOrder}` : (locale === 'mr' ? 'तपासणी पुरावे' : 'Inspection evidence')}
+                          </p>
+                          <p className="truncate text-xs font-extrabold text-slate-900">{stageName}</p>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                          {evidence.length}
+                        </span>
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                {evidence.map((doc, idx) => (
                   <div
                     key={doc.bindingId || doc.documentGuid || idx}
                     className="flex flex-col gap-2 p-3 transition hover:bg-slate-50/80 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex min-w-0 items-start gap-3">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-indigo-100 bg-indigo-50 text-indigo-700 shadow-xs">
-                        <FileText className="h-4 w-4" />
+                        {isSitePhoto(doc) ? <ImageIcon className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
@@ -366,6 +441,11 @@ export default function RtsApplicationStageDocumentsModal({
                           <span className="shrink-0 text-[10px] font-semibold text-slate-400">
                             ({formatFileSize(doc.fileSizeBytes)})
                           </span>
+                          {isSitePhoto(doc) && (
+                            <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
+                              {locale === 'mr' ? 'स्थल छायाचित्र' : 'Site photo'}
+                            </span>
+                          )}
                         </div>
 
                         {doc.originalFileName && doc.originalFileName !== doc.documentTitle && (
@@ -394,6 +474,13 @@ export default function RtsApplicationStageDocumentsModal({
                             </span>{' '}
                             {doc.remarks}
                           </div>
+                        )}
+                        {(doc.caption || (doc.latitude != null && doc.longitude != null)) && (
+                          <p className="mt-1 text-[10px] font-medium text-slate-500">
+                            {doc.caption}
+                            {doc.caption && doc.latitude != null && doc.longitude != null ? ' · ' : ''}
+                            {doc.latitude != null && doc.longitude != null ? `${doc.latitude}, ${doc.longitude}` : ''}
+                          </p>
                         )}
                       </div>
                     </div>
@@ -434,6 +521,10 @@ export default function RtsApplicationStageDocumentsModal({
                     </div>
                   </div>
                 ))}
+                      </div>
+                    </section>
+                  );
+                })}
               </div>
             )}
           </div>

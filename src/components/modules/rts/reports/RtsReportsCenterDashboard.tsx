@@ -240,7 +240,9 @@ export default function RtsReportsCenterDashboard({
 
   // Filtered Services according to selected department
   const filteredServices = useMemo(() => {
-    if (selectedDeptId === 'ALL') return lookups.services;
+    // A service is meaningful in this report only within its department.
+    // Keep the service selector empty and disabled until one is selected.
+    if (selectedDeptId === 'ALL') return [];
     const deptIdNum = Number(selectedDeptId);
     return lookups.services.filter((s) => s.departmentId === deptIdNum);
   }, [lookups.services, selectedDeptId]);
@@ -1264,6 +1266,7 @@ export default function RtsReportsCenterDashboard({
                 }}
                 selectSize="sm"
                 className="mt-1"
+                disabled={selectedDeptId === 'ALL'}
                 options={[
                   { value: 'ALL', label: t('filters.allServices') },
                   ...filteredServices.map((service) => ({

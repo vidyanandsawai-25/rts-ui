@@ -308,7 +308,7 @@ export interface RtsApplicationApprovalActionResult {
   success: boolean;
   message?: string;
   applicationStatus?: string;
-  errorCode?: 'OFFICER_ACCESS_DENIED';
+  errorCode?: 'OFFICER_ACCESS_DENIED' | 'AUTHENTICATION_REQUIRED';
 }
 
 type ApprovalActorResolution =
@@ -472,7 +472,7 @@ async function resolveApprovalActor(applicationId: number): Promise<ApprovalActo
   if (!currentUserId) {
     return {
       authorized: false,
-      result: { success: false, errorCode: 'OFFICER_ACCESS_DENIED' },
+      result: { success: false, errorCode: 'AUTHENTICATION_REQUIRED' },
     };
   }
 
@@ -485,6 +485,33 @@ async function resolveApprovalActor(applicationId: number): Promise<ApprovalActo
   }
 
   return { authorized: true, updatedBy: currentUserId };
+}
+
+function getApprovalDecisionFailure(error: unknown): RtsApplicationApprovalActionResult {
+  const message = error instanceof Error ? error.message.trim() : '';
+  const normalizedMessage = message.toLowerCase();
+
+  // API-client authentication failures can surface as raw messages such as
+  // "Invalid credentials" or "Unauthorized: Token expired or invalid".
+  // Do not pass those implementation details through to an officer toast.
+  if (
+    /invalid\s+(?:credential|token)|token\s+(?:expired|invalid)|session\s+expired|authentication\s+(?:required|failed)|not\s+authenticated|unauthorized/.test(
+      normalizedMessage
+    )
+  ) {
+    return { success: false, errorCode: 'AUTHENTICATION_REQUIRED' };
+  }
+
+  // A workflow can change between the drawer load and the decision request.
+  // Treat the backend's authorization response exactly like a fresh owner check.
+  if (/forbidden|access\s+denied|permission\s+denied|not\s+authorized/.test(normalizedMessage)) {
+    return { success: false, errorCode: 'OFFICER_ACCESS_DENIED' };
+  }
+
+  return {
+    success: false,
+    message: message || 'Unable to update the application.',
+  };
 }
 
 async function submitApprovalDecision(
@@ -523,10 +550,7 @@ async function submitApprovalDecision(
       ...(applicationStatus ? { applicationStatus } : {}),
     };
   } catch (error) {
-    return {
-      success: false,
-      message: error instanceof Error ? error.message : 'Unable to update the application.',
-    };
+    return getApprovalDecisionFailure(error);
   }
 }
 
@@ -606,10 +630,7 @@ export async function verifyAndCorrectApprovalAction(
     revalidatePath('/rts/dashboard/rts-applications');
     return { success: true, message: result.message };
   } catch (error) {
-    return {
-      success: false,
-      message: error instanceof Error ? error.message : 'Unable to update the application fields.',
-    };
+    return getApprovalDecisionFailure(error);
   }
 }
 

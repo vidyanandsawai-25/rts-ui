@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { useLocale } from 'next-intl';
 import {
   ShieldCheck,
   Lock,
@@ -12,7 +13,6 @@ import { getUlbDataFromCookies } from '@/lib/utils/cookie';
 import {
   createPaymentOrderAction,
   verifyPaymentAction,
-  recordPaymentFailureAction,
   getPaymentReceiptAction
 } from '@/app/[locale]/service/payment/actions';
 import { PaymentReceiptModal } from './PaymentReceiptModal';
@@ -36,7 +36,6 @@ interface PaymentCheckoutModalProps {
   feeEvaluation?: RtsFeeEvaluationResult;
   onClose: () => void;
   onSuccess?: (receipt: PaymentReceiptResult) => void;
-  onPaymentTerminal?: (outcome: 'failed' | 'dismissed' | 'error') => void;
 }
 
 export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
@@ -49,21 +48,49 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
   customerMobile,
   feeEvaluation,
   onClose,
-  onSuccess,
-  onPaymentTerminal
+  onSuccess
 }) => {
+  const locale = useLocale();
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [receiptData, setReceiptData] = useState<PaymentReceiptResult | null>(null);
   const [sdkReady, setSdkReady] = useState(false);
-  const hasReportedTerminalOutcome = useRef(false);
+  const [isRetryAvailable, setIsRetryAvailable] = useState(false);
+  const hasRecordedGatewayFailure = useRef(false);
   const isVerifyingGatewayPayment = useRef(false);
 
-  const reportTerminalOutcome = (outcome: 'failed' | 'dismissed' | 'error') => {
-    if (hasReportedTerminalOutcome.current) return;
+  const recordGatewayFailure = async (
+    payload: {
+      applicationId: number;
+      gatewayOrderId: string;
+      gatewayPaymentId?: string;
+      failureReason: string;
+      gatewayResponseJson: string;
+    },
+    outcome: 'failed' | 'dismissed'
+  ) => {
+    if (hasRecordedGatewayFailure.current) return;
 
-    hasReportedTerminalOutcome.current = true;
-    onPaymentTerminal?.(outcome);
+    // Razorpay can emit payment.failed and then ondismiss for one checkout.
+    // Mark the attempt first so one gateway order is recorded only once.
+    hasRecordedGatewayFailure.current = true;
+
+    try {
+      const response = await fetch(`/${locale}/service/payment/callback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ ...payload, outcome }),
+      });
+
+      if (!response.ok) {
+        throw new Error('The payment attempt could not be recorded.');
+      }
+    } catch (error) {
+      // The checkout can still be retried. The new order is authoritative and
+      // avoids leaving the citizen blocked if failure logging is unavailable.
+      console.error('Could not record payment failure:', error);
+    }
   };
 
   // Load official Razorpay Checkout SDK dynamically
@@ -92,7 +119,8 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
   const handleProceedPayment = async () => {
     setIsLoading(true);
     setErrorMessage(null);
-    hasReportedTerminalOutcome.current = false;
+    setIsRetryAvailable(false);
+    hasRecordedGatewayFailure.current = false;
     isVerifyingGatewayPayment.current = false;
 
     try {
@@ -156,12 +184,19 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                   throw new Error('Payment was verified, but failed to load the receipt.');
                 }
               } else {
-                setErrorMessage(verifyRes.error || 'Cryptographic payment verification failed.');
-                reportTerminalOutcome('error');
+                setErrorMessage(
+                  verifyRes.error ||
+                  'We could not verify this payment. Please confirm that no amount was debited before trying again.'
+                );
+                setIsRetryAvailable(true);
               }
             } catch (vErr) {
-              setErrorMessage(vErr instanceof Error ? vErr.message : 'Error verifying payment signature');
-              reportTerminalOutcome('error');
+              setErrorMessage(
+                vErr instanceof Error
+                  ? vErr.message
+                  : 'We could not verify this payment. Please confirm that no amount was debited before trying again.'
+              );
+              setIsRetryAvailable(true);
             } finally {
               setIsLoading(false);
             }
@@ -175,10 +210,20 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
             color: '#1e3a8a'
           },
           modal: {
-            ondismiss: function () {
+            ondismiss: async function () {
               setIsLoading(false);
               if (!isVerifyingGatewayPayment.current) {
-                reportTerminalOutcome('dismissed');
+                await recordGatewayFailure(
+                  {
+                    applicationId: order.applicationId,
+                    gatewayOrderId: order.gatewayOrderId,
+                    failureReason: 'Payment checkout was closed before payment completion.',
+                    gatewayResponseJson: JSON.stringify({ event: 'checkout.dismissed' }),
+                  },
+                  'dismissed'
+                );
+                setErrorMessage('Payment was cancelled. You can try again whenever you are ready.');
+                setIsRetryAvailable(true);
               }
             }
           }
@@ -189,27 +234,27 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
           const error = response?.error;
           const failureReason = error?.description || 'Transaction was declined or cancelled by the bank.';
           setErrorMessage(failureReason);
+          setIsRetryAvailable(true);
           setIsLoading(true);
           try {
-            const result = await recordPaymentFailureAction({
-              applicationId: order.applicationId,
-              gatewayOrderId: order.gatewayOrderId,
-              gatewayPaymentId: error?.metadata?.payment_id || undefined,
-              failureReason,
-              gatewayResponseJson: JSON.stringify({
-                code: error?.code,
-                description: error?.description,
-                source: error?.source,
-                step: error?.step,
-                reason: error?.reason,
-              }),
-            });
-            if (!result.success) console.error('Could not record payment failure:', result.error);
-          } catch (error) {
-            console.error('Could not record payment failure:', error);
+            await recordGatewayFailure(
+              {
+                applicationId: order.applicationId,
+                gatewayOrderId: order.gatewayOrderId,
+                gatewayPaymentId: error?.metadata?.payment_id || undefined,
+                failureReason,
+                gatewayResponseJson: JSON.stringify({
+                  code: error?.code,
+                  description: error?.description,
+                  source: error?.source,
+                  step: error?.step,
+                  reason: error?.reason,
+                }),
+              },
+              'failed'
+            );
           } finally {
             setIsLoading(false);
-            reportTerminalOutcome('failed');
           }
         });
         rzp.open();
@@ -219,7 +264,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'An error occurred during payment processing.');
       setIsLoading(false);
-      reportTerminalOutcome('error');
+      setIsRetryAvailable(true);
     }
   };
 
@@ -268,7 +313,9 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
             icon={ShieldCheck}
             className="bg-blue-900 hover:bg-blue-950 text-white font-bold"
           >
-            Pay ₹{Number(displayFee).toFixed(2)} / शुल्क भरा
+            {isRetryAvailable
+              ? 'Retry Payment / पुन्हा प्रयत्न करा'
+              : `Pay ₹${Number(displayFee).toFixed(2)} / शुल्क भरा`}
           </Button>
         </div>
       }
@@ -329,7 +376,14 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
         {errorMessage && (
           <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2 text-xs text-rose-700 break-words">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
-            <span>{errorMessage}</span>
+            <div className="min-w-0">
+              <p>{errorMessage}</p>
+              {isRetryAvailable && (
+                <p className="mt-1 font-semibold text-rose-800">
+                  You can safely start a new payment attempt using the button below.
+                </p>
+              )}
+            </div>
           </div>
         )}
 

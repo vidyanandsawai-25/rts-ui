@@ -253,13 +253,14 @@ export default function PrintableCertificateModal({
       onClose={onClose}
       title={isManual ? t("manualTitle") : t("issuedTitle")}
       maxWidth="xl"
-      contentClassName="max-w-6xl h-[min(90vh,900px)]"
+      contentClassName="max-w-6xl h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] sm:h-[min(85vh,900px)] sm:max-h-[85vh]"
+      headerClassName="px-4 py-3 sm:px-6 sm:py-4"
       bodyClassName="!overflow-hidden !p-0 !bg-slate-100"
     >
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         {/* Actions Bar */}
-        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-2.5 flex flex-wrap justify-between items-center gap-2 shrink-0">
-          <div className="flex items-center gap-2 flex-wrap">
+        <div className="shrink-0 border-b border-slate-200 bg-white px-3 py-3 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:px-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
             <span className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full border ${
               isManual
                 ? "bg-amber-50 text-amber-900 border-amber-300"
@@ -269,22 +270,23 @@ export default function PrintableCertificateModal({
               {isManual ? t("manualBadge") : t("issuedBadge")}
             </span>
             {certificate && (
-              <span className="text-xs font-mono text-slate-700 font-bold bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+              <span className="max-w-full truncate rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 font-mono text-[11px] font-bold text-slate-700 sm:text-xs">
                 {t("certificateNumber")}: {certificate.certificateNo}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="mt-2.5 grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] gap-2 sm:mt-0 sm:flex sm:items-center">
             {isManual && certificate && docViewUrl && (
               <a
                 href={docViewUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5 border border-slate-300 rounded-xl px-3 py-1.5 transition-all shadow-sm"
+                title={t("openInNewTab")}
+                className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-slate-100 px-2 text-xs font-bold text-slate-800 shadow-sm transition-all hover:bg-slate-200 sm:px-3"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-slate-600" />
-                {t("openInNewTab")}
+                <span className="sr-only sm:not-sr-only">{t("openInNewTab")}</span>
               </a>
             )}
 
@@ -294,7 +296,7 @@ export default function PrintableCertificateModal({
                 target="_blank"
                 rel="noopener noreferrer"
                 download
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm rounded-xl px-3.5 py-1.5 transition-all"
+                className="flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-2 text-xs font-bold text-white shadow-sm transition-all hover:bg-emerald-700 sm:px-3.5"
               >
                 <Download className="w-3.5 h-3.5" />
                 {t("download")}
@@ -306,7 +308,7 @@ export default function PrintableCertificateModal({
                 onClick={handlePrint}
                 disabled={loading || !certificate}
                 icon={Printer}
-                className="bg-[#4b70a6] hover:bg-[#3d5a8a] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm rounded-xl px-3.5 py-1.5"
+                className="h-9 min-w-0 justify-center whitespace-nowrap rounded-lg bg-[#4b70a6] px-2 text-xs font-bold text-white shadow-sm hover:bg-[#3d5a8a] sm:px-3.5"
               >
                 {t("print")}
               </Button>
@@ -316,9 +318,9 @@ export default function PrintableCertificateModal({
 
         {/* Compact Statutory Notice Bar for Manual Certificate */}
         {isManual && (
-          <div className="bg-amber-50/90 border-b border-amber-300 px-4 sm:px-6 py-2 flex items-center gap-2.5 text-amber-950 shrink-0">
-            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-            <p className="text-xs font-bold text-amber-900 leading-tight">
+          <div className="flex shrink-0 items-start gap-2 border-b border-amber-300 bg-amber-50/90 px-3 py-2 sm:px-6">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <p className="text-[11px] font-bold leading-4 text-amber-900 sm:text-xs sm:leading-tight">
               {certificate?.departmentCollectionNotice || t("collectionNotice")}
             </p>
           </div>
@@ -359,23 +361,24 @@ export default function PrintableCertificateModal({
               )}
             </div>
           ) : isManual && certificate ? (
-            <div className="flex h-full min-h-0 flex-col gap-3 bg-gradient-to-b from-slate-100 to-slate-200/70 p-3 sm:p-4">
+            <div className="flex h-full min-h-0 flex-col gap-1 bg-gradient-to-b from-slate-100 to-slate-200/70 p-1">
               {/* Responsive Document Viewer: Image or PDF */}
               {docViewUrl ? (
-                <div className="flex min-h-[18rem] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-[0_12px_32px_rgba(15,23,42,0.14)]">
-                  <div className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-2.5 text-xs sm:px-4">
-                    <span className="font-bold text-slate-700 flex items-center gap-1.5">
+                <div className="flex min-h-[15rem] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow-[0_8px_20px_rgba(15,23,42,0.12)] sm:min-h-[18rem]">
+                  <div className="flex min-w-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 text-xs sm:px-4 sm:py-2.5">
+                    <span className="flex min-w-0 items-center gap-1.5 truncate font-bold text-slate-700">
                       <FileText className="w-4 h-4 text-emerald-600" />
-                      {t("uploadedCertificate")}
+                      <span className="truncate">{t("uploadedCertificate")}</span>
                     </span>
                     <a
                       href={docViewUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-bold text-[#4b70a6] hover:underline flex items-center gap-1"
+                      title={t("viewFullSize")}
+                      className="flex shrink-0 items-center gap-1 font-bold text-[#4b70a6] hover:underline"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
-                      {t("viewFullSize")}
+                      <span className="sr-only sm:not-sr-only">{t("viewFullSize")}</span>
                     </a>
                   </div>
 
@@ -428,7 +431,7 @@ export default function PrintableCertificateModal({
               ) : null}
 
               {/* Compact Verification Metadata Strip */}
-              <div className="grid shrink-0 grid-cols-2 gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 text-xs shadow-sm sm:grid-cols-4 sm:px-4">
+              <div className="grid shrink-0 grid-cols-2 gap-x-3 gap-y-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-sm sm:grid-cols-4 sm:gap-2.5 sm:px-4 sm:py-3">
                 <div>
                   <span className="text-[11px] text-slate-500 font-semibold flex items-center gap-1">
                     <Layers className="w-3 h-3 text-indigo-600" /> {t("service")}
