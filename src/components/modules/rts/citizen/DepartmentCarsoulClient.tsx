@@ -873,8 +873,8 @@ export default function DepartmentCarsoulClient({
             onClick={() => !qNorm && handleDeptChange("")}
             disabled={!!qNorm}
             className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${(!carouselDeptId && !qNorm)
-                ? 'border-teal-600 bg-teal-600 text-white shadow-md'
-                : 'border-gray-200 bg-white text-gray-700 hover:border-teal-300 hover:bg-teal-50'
+              ? 'border-teal-600 bg-teal-600 text-white shadow-md'
+              : 'border-gray-200 bg-white text-gray-700 hover:border-teal-300 hover:bg-teal-50'
               } ${qNorm ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
           >
             <span className="whitespace-nowrap">{t('dashboard')}</span>
@@ -890,8 +890,8 @@ export default function DepartmentCarsoulClient({
                 onClick={() => !qNorm && handleDeptChange(department.id)}
                 disabled={!!qNorm}
                 className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${isActive
-                    ? 'border-teal-600 bg-teal-600 text-white shadow-md'
-                    : 'border-gray-200 bg-white text-gray-700 hover:border-teal-300 hover:bg-teal-50'
+                  ? 'border-teal-600 bg-teal-600 text-white shadow-md'
+                  : 'border-gray-200 bg-white text-gray-700 hover:border-teal-300 hover:bg-teal-50'
                   } ${qNorm ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
               >
                 <span className="whitespace-nowrap">{label}</span>

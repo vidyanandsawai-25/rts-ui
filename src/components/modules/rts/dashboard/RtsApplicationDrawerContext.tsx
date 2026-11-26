@@ -197,134 +197,6 @@ function ApplicationDrawerContent({ record, data, onOpenApplication, onOpenDocum
           </div>
         </Card>
 
-        {/* Uploaded Documents Section */}
-        <Card padding='sm' variant="elevated"
-          className="rounded-xl border border-slate-200 bg-white"
-        >
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-800">
-              <Paperclip className="h-4 w-4 text-blue-600 shrink-0" />
-              {tProcess('uploadedDocuments')}
-            </h3>
-            <span className="text-[11px] font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
-              {tProcess('attachmentsCount', { count: numberFormatter.format(documents.length) })}
-            </span>
-          </div>
-
-          {loading ? (
-            <div className="py-6 text-center text-xs font-medium text-slate-400">
-              Loading documents...
-            </div>
-          ) : documents.length > 0 ? (
-            <div className="grid grid-cols-1 gap-2.5">
-              {documents.map((doc) => {
-                const isLocationExpanded = expandedLocationDocuments.has(doc.id);
-
-                return (
-                <div
-                  key={doc.id}
-                  className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 transition hover:border-blue-200"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600">
-                        <FileText className="h-5 w-5" />
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div
-                          className="break-words text-[13px] font-bold leading-5 text-slate-800 sm:truncate"
-                          title={doc.label}
-                        >
-                          {doc.label}
-                        </div>
-                        <div className="truncate text-[11px] font-medium text-slate-400">
-                          {doc.fileName} • {doc.fileSize}
-                        </div>
-                      </div>
-                    </div>
-
-                  <div className="flex shrink-0 items-center justify-end gap-2 self-end">
-                    <ViewButton
-                      size="xs"
-                      onClick={() => onOpenDocument(doc.guid)}
-                      aria-label={tProcess('viewDocument', { name: doc.label })}
-                      title={tProcess('viewDocument', { name: doc.label })}
-                      className="rounded-lg px-3 text-[11px]"
-                    >
-                      {tProcess('view')}
-                    </ViewButton>
-
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="xs"
-                      onClick={() => handleDownload(doc)}
-                      aria-label={tProcess('downloadDocument', { name: doc.label })}
-                      title={tProcess('downloadDocument', { name: doc.label })}
-                      className="rounded-lg px-3 text-[11px]"
-                      icon={Download}
-                    >
-                      {tProcess('download')}
-                    </Button>
-                  </div>
-                  {doc.locationMetadata && (
-                    <button
-                      type="button"
-                      onClick={() => setExpandedLocationDocuments((previous) => {
-                        const next = new Set(previous);
-                        if (next.has(doc.id)) next.delete(doc.id);
-                        else next.add(doc.id);
-                        return next;
-                      })}
-                      className="flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 text-left text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-100"
-                      aria-expanded={isLocationExpanded}
-                    >
-                      <span className="flex min-w-0 items-center gap-1.5"><MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" />{tProcess(doc.locationMetadata.source === 'camera' ? 'capturedLocation' : 'uploadedLocation')}</span>
-                      <span className="flex shrink-0 items-center gap-1 text-emerald-700/80">{isLocationExpanded ? tProcess('hideLocationDetails') : tProcess('showLocationDetails')}<ChevronDown className={`h-3.5 w-3.5 transition-transform ${isLocationExpanded ? 'rotate-180' : ''}`} /></span>
-                    </button>
-                  )}
-                  {doc.locationMetadata && (() => {
-                    const metadata = doc.locationMetadata;
-                    const coordinateFormatter = new Intl.NumberFormat(
-                      locale === 'mr' ? 'mr-IN' : locale === 'hi' ? 'hi-IN' : 'en-IN',
-                      { maximumFractionDigits: 6 }
-                    );
-                    const isCameraCapture = metadata.source === 'camera';
-                    const capturedAt = isCameraCapture
-                      ? new Intl.DateTimeFormat(
-                          locale === 'mr' ? 'mr-IN' : locale === 'hi' ? 'hi-IN' : 'en-IN',
-                          { dateStyle: 'medium', timeStyle: 'short' }
-                        ).format(new Date(metadata.capturedAt))
-                      : null;
-
-                    return isLocationExpanded ? (
-                      <div className="w-full border-t border-slate-100 pt-2.5">
-                        <div className="grid grid-cols-1 gap-2 rounded-lg border border-emerald-100 bg-emerald-50/40 px-3 py-2.5 text-[11px] text-emerald-950 sm:grid-cols-2">
-                            <div><span className="font-semibold text-emerald-700">{tProcess('source')}:</span> {tProcess(isCameraCapture ? 'sourceCamera' : 'sourceUpload')}</div>
-                            {isCameraCapture && <>
-                              <div><span className="font-semibold text-emerald-700">{tProcess('latitude')}:</span> {coordinateFormatter.format(metadata.latitude)}</div>
-                              <div><span className="font-semibold text-emerald-700">{tProcess('longitude')}:</span> {coordinateFormatter.format(metadata.longitude)}</div>
-                              <div><span className="font-semibold text-emerald-700">{tProcess('accuracy')}:</span> {metadata.accuracy == null ? '—' : tProcess('meters', { count: numberFormatter.format(Math.round(metadata.accuracy)) })}</div>
-                              <div><span className="font-semibold text-emerald-700">{tProcess('capturedAt')}:</span> {capturedAt}</div>
-                            </>}
-                            <a href={metadata.googleMapsUrl} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1.5 rounded-full border border-blue-200 bg-transparent px-3 py-1.5 font-semibold text-blue-700 transition hover:bg-blue-50 sm:col-span-2">
-                              <MapPin className="h-3.5 w-3.5" />{tProcess('locationLink')}
-                              <ExternalLink className="h-3 w-3" />
-                            </a>
-                        </div>
-                      </div>
-                    ) : null;
-                  })()}
-                </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="py-6 text-center text-xs font-medium text-slate-400">
-              {tProcess('noUploadedDocuments')}
-            </div>
-          )}
-        </Card>
 
         {/* Approval Workflow Stages Timeline */}
         <Card padding='sm' variant="elevated"
@@ -363,6 +235,135 @@ function ApplicationDrawerContent({ record, data, onOpenApplication, onOpenDocum
           ) : (
             <div className="py-6 text-center text-xs font-medium text-slate-400">
               {tProcess('noApprovalStages')}
+            </div>
+          )}
+        </Card>
+
+        {/* Uploaded Documents Section */}
+        <Card padding='sm' variant="elevated"
+          className="rounded-xl border border-slate-200 bg-white"
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-800">
+              <Paperclip className="h-4 w-4 text-blue-600 shrink-0" />
+              {tProcess('uploadedDocuments')}
+            </h3>
+            <span className="text-[11px] font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
+              {tProcess('attachmentsCount', { count: numberFormatter.format(documents.length) })}
+            </span>
+          </div>
+
+          {loading ? (
+            <div className="py-6 text-center text-xs font-medium text-slate-400">
+              Loading documents...
+            </div>
+          ) : documents.length > 0 ? (
+            <div className="grid grid-cols-1 gap-2.5">
+              {documents.map((doc) => {
+                const isLocationExpanded = expandedLocationDocuments.has(doc.id);
+
+                return (
+                  <div
+                    key={doc.id}
+                    className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 transition hover:border-blue-200"
+                  >
+                    <div className="flex min-w-0 items-start gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600">
+                        <FileText className="h-5 w-5" />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className="break-words text-[13px] font-bold leading-5 text-slate-800 sm:truncate"
+                          title={doc.label}
+                        >
+                          {doc.label}
+                        </div>
+                        <div className="truncate text-[11px] font-medium text-slate-400">
+                          {doc.fileName} • {doc.fileSize}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center justify-end gap-2 self-end">
+                      <ViewButton
+                        size="xs"
+                        onClick={() => onOpenDocument(doc.guid)}
+                        aria-label={tProcess('viewDocument', { name: doc.label })}
+                        title={tProcess('viewDocument', { name: doc.label })}
+                        className="rounded-lg px-3 text-[11px]"
+                      >
+                        {tProcess('view')}
+                      </ViewButton>
+
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => handleDownload(doc)}
+                        aria-label={tProcess('downloadDocument', { name: doc.label })}
+                        title={tProcess('downloadDocument', { name: doc.label })}
+                        className="rounded-lg px-3 text-[11px]"
+                        icon={Download}
+                      >
+                        {tProcess('download')}
+                      </Button>
+                    </div>
+                    {doc.locationMetadata && (
+                      <button
+                        type="button"
+                        onClick={() => setExpandedLocationDocuments((previous) => {
+                          const next = new Set(previous);
+                          if (next.has(doc.id)) next.delete(doc.id);
+                          else next.add(doc.id);
+                          return next;
+                        })}
+                        className="flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 text-left text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                        aria-expanded={isLocationExpanded}
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5"><MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" />{tProcess(doc.locationMetadata.source === 'camera' ? 'capturedLocation' : 'uploadedLocation')}</span>
+                        <span className="flex shrink-0 items-center gap-1 text-emerald-700/80">{isLocationExpanded ? tProcess('hideLocationDetails') : tProcess('showLocationDetails')}<ChevronDown className={`h-3.5 w-3.5 transition-transform ${isLocationExpanded ? 'rotate-180' : ''}`} /></span>
+                      </button>
+                    )}
+                    {doc.locationMetadata && (() => {
+                      const metadata = doc.locationMetadata;
+                      const coordinateFormatter = new Intl.NumberFormat(
+                        locale === 'mr' ? 'mr-IN' : locale === 'hi' ? 'hi-IN' : 'en-IN',
+                        { maximumFractionDigits: 6 }
+                      );
+                      const isCameraCapture = metadata.source === 'camera';
+                      const capturedAt = isCameraCapture
+                        ? new Intl.DateTimeFormat(
+                          locale === 'mr' ? 'mr-IN' : locale === 'hi' ? 'hi-IN' : 'en-IN',
+                          { dateStyle: 'medium', timeStyle: 'short' }
+                        ).format(new Date(metadata.capturedAt))
+                        : null;
+
+                      return isLocationExpanded ? (
+                        <div className="w-full border-t border-slate-100 pt-2.5">
+                          <div className="grid grid-cols-1 gap-2 rounded-lg border border-emerald-100 bg-emerald-50/40 px-3 py-2.5 text-[11px] text-emerald-950 sm:grid-cols-2">
+                            <div><span className="font-semibold text-emerald-700">{tProcess('source')}:</span> {tProcess(isCameraCapture ? 'sourceCamera' : 'sourceUpload')}</div>
+                            {isCameraCapture && <>
+                              <div><span className="font-semibold text-emerald-700">{tProcess('latitude')}:</span> {coordinateFormatter.format(metadata.latitude)}</div>
+                              <div><span className="font-semibold text-emerald-700">{tProcess('longitude')}:</span> {coordinateFormatter.format(metadata.longitude)}</div>
+                              <div><span className="font-semibold text-emerald-700">{tProcess('accuracy')}:</span> {metadata.accuracy == null ? '—' : tProcess('meters', { count: numberFormatter.format(Math.round(metadata.accuracy)) })}</div>
+                              <div><span className="font-semibold text-emerald-700">{tProcess('capturedAt')}:</span> {capturedAt}</div>
+                            </>}
+                            <a href={metadata.googleMapsUrl} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1.5 rounded-full border border-blue-200 bg-transparent px-3 py-1.5 font-semibold text-blue-700 transition hover:bg-blue-50 sm:col-span-2">
+                              <MapPin className="h-3.5 w-3.5" />{tProcess('locationLink')}
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </div>
+                        </div>
+                      ) : null;
+                    })()}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="py-6 text-center text-xs font-medium text-slate-400">
+              {tProcess('noUploadedDocuments')}
             </div>
           )}
         </Card>
@@ -430,13 +431,13 @@ export default function RtsApplicationViewDrawer({
             <Badge {...getRtsApplicationStatusBadgeProps(record.applicationStatus)}>
               {locale === 'mr'
                 ? {
-                    Pending: 'प्रलंबित',
-                    'Application Verified': 'अर्ज पडताळणी पूर्ण',
-                    'Document Verified': 'कागदपत्र पडताळणी पूर्ण',
-                    Approved: 'मंजूर',
-                    Rejected: 'नामंजूर',
-                    Reverted: 'पुनर्निर्देशित',
-                  }[record.applicationStatus] || record.applicationStatus
+                  Pending: 'प्रलंबित',
+                  'Application Verified': 'अर्ज पडताळणी पूर्ण',
+                  'Document Verified': 'कागदपत्र पडताळणी पूर्ण',
+                  Approved: 'मंजूर',
+                  Rejected: 'नामंजूर',
+                  Reverted: 'पुनर्निर्देशित',
+                }[record.applicationStatus] || record.applicationStatus
                 : record.applicationStatus}
             </Badge>
           </div>
@@ -463,13 +464,13 @@ export default function RtsApplicationViewDrawer({
             <Badge {...getRtsApplicationStatusBadgeProps(record.applicationStatus)}>
               {locale === 'mr'
                 ? {
-                    Pending: 'प्रलंबित',
-                    'Application Verified': 'अर्ज पडताळणी पूर्ण',
-                    'Document Verified': 'कागदपत्र पडताळणी पूर्ण',
-                    Approved: 'मंजूर',
-                    Rejected: 'नामंजूर',
-                    Reverted: 'पुनर्निर्देशित',
-                  }[record.applicationStatus] || record.applicationStatus
+                  Pending: 'प्रलंबित',
+                  'Application Verified': 'अर्ज पडताळणी पूर्ण',
+                  'Document Verified': 'कागदपत्र पडताळणी पूर्ण',
+                  Approved: 'मंजूर',
+                  Rejected: 'नामंजूर',
+                  Reverted: 'पुनर्निर्देशित',
+                }[record.applicationStatus] || record.applicationStatus
                 : record.applicationStatus}
             </Badge>
           </div>

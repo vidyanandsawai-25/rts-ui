@@ -258,17 +258,17 @@ type ExternalServiceNavigationActionResult =
 
 export type CitizenResubmitNavigationResult =
   | {
-      success: true;
-      applicationNo: string;
-      applicationId: number;
-      serviceId: number;
-      departmentId: number;
-    }
+    success: true;
+    applicationNo: string;
+    applicationId: number;
+    serviceId: number;
+    departmentId: number;
+  }
   | {
-      success: false;
-      error: string;
-      errorCode?: 'login-required';
-    };
+    success: false;
+    error: string;
+    errorCode?: 'login-required';
+  };
 
 /** Resolves full-form resubmit routing without changing the MIS dashboard model. */
 export async function resolveCitizenResubmitNavigationAction(

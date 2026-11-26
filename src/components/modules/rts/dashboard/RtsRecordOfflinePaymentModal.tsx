@@ -206,26 +206,29 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
       open={open}
       onClose={onClose}
       maxWidth="lg"
-      // bodyClassName="transition-[padding] duration-200 [&:has([role=combobox][aria-expanded='true'])]:pb-22"
-      bodyClassName="min-h-[500px]"
+      contentClassName="max-h-[calc(100dvh-1rem)] sm:max-h-[85vh]"
+      headerClassName="px-4 py-3 sm:px-6 sm:py-4"
+      bodyClassName="min-h-0 p-4 sm:min-h-[500px] sm:p-6"
+      footerClassName="px-4 py-3 sm:px-6 sm:py-4"
       title={
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-sm">
             <IndianRupee className="w-4 h-4" />
           </div>
-          <div>
-            <h3 className="font-bold text-slate-900 text-base">{t('title')}</h3>
-            <p className="text-xs text-slate-500 font-medium">{t('subtitle')}</p>
+          <div className="min-w-0">
+            <span className="block truncate text-sm font-bold text-slate-900 sm:text-base">{t('title')}</span>
+            <span className="block text-[11px] font-medium leading-4 text-slate-500 sm:text-xs">{t('subtitle')}</span>
           </div>
         </div>
       }
       footer={
-        <div className="flex items-center justify-between w-full">
+        <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex sm:items-center sm:justify-between">
           <Button
             type="button"
             variant="secondary"
             onClick={onClose}
             disabled={isSubmitting}
+            className="px-3 text-xs sm:px-4 sm:text-sm"
           >
             {t('cancel')}
           </Button>
@@ -235,29 +238,29 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
             onClick={handleSubmit}
             disabled={isSubmitting || isLoadingPaymentModes || paymentModes.length === 0}
             icon={Receipt}
-            className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
+            className="min-w-0 whitespace-normal bg-emerald-700 px-3 text-xs font-bold leading-4 hover:bg-emerald-800 sm:px-4 sm:text-sm"
           >
             {isSubmitting ? t('submitting') : t('submit')}
           </Button>
         </div>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4 py-1">
+      <form onSubmit={handleSubmit} className="space-y-4 py-0.5 sm:py-1">
         {/* Application Info Card */}
         <div className="rounded-xl border border-blue-100 bg-gradient-to-br from-blue-50/80 to-slate-50 p-3.5 text-xs text-slate-700">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-3">
             <div>
               <span className="text-slate-500 font-medium block">{t('applicationNo')}</span>
               <span className="font-extrabold text-blue-900">{applicationNo}</span>
             </div>
             {serviceName && (
-              <div>
+              <div className="min-w-0">
                 <span className="text-slate-500 font-medium block">{t('service')}</span>
                 <span className="font-bold text-slate-800 truncate block" title={serviceName}>{serviceName}</span>
               </div>
             )}
             {applicantName && (
-              <div>
+              <div className="col-span-2 sm:col-span-1">
                 <span className="text-slate-500 font-medium block">{t('applicant')}</span>
                 <span className="font-bold text-slate-800">{applicantName}</span>
               </div>
@@ -294,7 +297,7 @@ export const RtsRecordOfflinePaymentModal: React.FC<RtsRecordOfflinePaymentModal
 
           {/* Amount */}
           <div>
-            <div className="flex items-center justify-between mb-1">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
               <Label className="block text-xs font-bold text-slate-700">
                 {t('amount')} <span className="text-rose-500">*</span>
               </Label>

@@ -104,32 +104,32 @@ export default function DashboardClient({
       ? "An active property UPIC is required to continue with the selected service."
       : redirectError === "tracking-failed"
         ? "We could not start the selected service. Please try again."
-      : redirectError
-        ? "The selected service is unavailable. Please try again later."
-        : null;
+        : redirectError
+          ? "The selected service is unavailable. Please try again later."
+          : null;
 
   return (
     <div className="bg-white rounded-b-xl shadow-lg w-full h-full overflow-hidden relative px-2 py-2">
-        {redirectErrorMessage && (
-          <div role="alert" className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
-            {redirectErrorMessage}
-          </div>
-        )}
-        <DepartmentCarouselClient
-          departments={departments}
-          userApplications={applications?.userApplications ?? []}
-          upicId={applications?.upicId}
-          pagination={applications?.pagination ?? {
-            pageNumber: Number.isInteger(requestedPageNumber) && requestedPageNumber! > 0 ? requestedPageNumber! : 1,
-            pageSize: 50,
-            hasPreviousPage: false,
-            hasNextPage: false,
-          }}
-          routeState={routeState}
-          applicationsLoadState={isApplicationsLoading ? 'loading' : applications?.error ? 'error' : 'ready'}
-          applicationsLoadError={applications?.error}
-          onRetryApplications={retryApplications}
-        />
+      {redirectErrorMessage && (
+        <div role="alert" className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+          {redirectErrorMessage}
+        </div>
+      )}
+      <DepartmentCarouselClient
+        departments={departments}
+        userApplications={applications?.userApplications ?? []}
+        upicId={applications?.upicId}
+        pagination={applications?.pagination ?? {
+          pageNumber: Number.isInteger(requestedPageNumber) && requestedPageNumber! > 0 ? requestedPageNumber! : 1,
+          pageSize: 50,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        }}
+        routeState={routeState}
+        applicationsLoadState={isApplicationsLoading ? 'loading' : applications?.error ? 'error' : 'ready'}
+        applicationsLoadError={applications?.error}
+        onRetryApplications={retryApplications}
+      />
     </div>
   );
 }

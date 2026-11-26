@@ -206,10 +206,10 @@ export default function RtsApplicationDashboard({
     );
     const availableServices = selectedDepartment
       ? services.filter(
-          (service) =>
-            service.departmentId === selectedDepartment.id &&
-            service.isActive !== false
-        )
+        (service) =>
+          service.departmentId === selectedDepartment.id &&
+          service.isActive !== false
+      )
       : [];
     return [
       { label: t('applicationDashboard.filters.allServices'), value: '' },
@@ -316,7 +316,7 @@ export default function RtsApplicationDashboard({
     if (!drawer.data.verification) {
       toast.error(
         drawer.data.errors.verification ||
-          t('applicationDashboard.applications.workflowUnavailable')
+        t('applicationDashboard.applications.workflowUnavailable')
       );
       return;
     }
@@ -687,9 +687,8 @@ export default function RtsApplicationDashboard({
         align: 'center',
         render: (_value, row) => (
           <span
-            className={`font-semibold ${
-              isSlaOverdue(row) ? 'text-red-600 font-extrabold' : 'text-slate-700'
-            }`}
+            className={`font-semibold ${isSlaOverdue(row) ? 'text-red-600 font-extrabold' : 'text-slate-700'
+              }`}
           >
             {formatDays(row.remainingDays)}
           </span>
@@ -703,8 +702,8 @@ export default function RtsApplicationDashboard({
           <span className="inline-flex min-w-[72px] items-center justify-center whitespace-nowrap rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-700">
             {Number.isFinite(row.expectedSlaDays)
               ? t('applicationDashboard.units.days', {
-                  value: numberFormatter.format(row.expectedSlaDays),
-                })
+                value: numberFormatter.format(row.expectedSlaDays),
+              })
               : t('applicationDashboard.table.na')}
           </span>
         ),
@@ -1010,8 +1009,8 @@ export default function RtsApplicationDashboard({
             isApplicationApproved(row)
               ? '!border-emerald-200 !bg-emerald-50/70 hover:!bg-emerald-100/80 shadow-[inset_3px_0_0_#34d39970]'
               : isSlaOverdue(row)
-              ? '!border-rose-200 !bg-rose-50/70 hover:!bg-rose-100/80 shadow-[inset_3px_0_0_#fb718570]'
-              : ''
+                ? '!border-rose-200 !bg-rose-50/70 hover:!bg-rose-100/80 shadow-[inset_3px_0_0_#fb718570]'
+                : ''
           }
           footerLeftContent={
             <span className="text-[12px] text-slate-400">
@@ -1031,18 +1030,18 @@ export default function RtsApplicationDashboard({
         record={
           drawer?.mode === 'view'
             ? {
-                appId: drawer.record.applicationNo,
-                citizenName: drawer.record.applicantName,
-                submittedDate: formatDate(drawer.record.applicationDate),
-                slaLimit: drawer.record.expectedSlaDays,
-                serviceName: locale === 'mr' && drawer.record.serviceNameLocal
-                  ? drawer.record.serviceNameLocal
-                  : drawer.record.serviceName,
-                departmentName: locale === 'mr' && drawer.record.departmentNameLocal
-                  ? drawer.record.departmentNameLocal
-                  : drawer.record.departmentName,
-                applicationStatus: drawer.record.currentStatus || 'Pending',
-              }
+              appId: drawer.record.applicationNo,
+              citizenName: drawer.record.applicantName,
+              submittedDate: formatDate(drawer.record.applicationDate),
+              slaLimit: drawer.record.expectedSlaDays,
+              serviceName: locale === 'mr' && drawer.record.serviceNameLocal
+                ? drawer.record.serviceNameLocal
+                : drawer.record.serviceName,
+              departmentName: locale === 'mr' && drawer.record.departmentNameLocal
+                ? drawer.record.departmentNameLocal
+                : drawer.record.departmentName,
+              applicationStatus: drawer.record.currentStatus || 'Pending',
+            }
             : null
         }
         data={drawer?.mode === 'view' ? drawer.data : null}
@@ -1057,18 +1056,18 @@ export default function RtsApplicationDashboard({
         record={
           drawer?.mode === 'fullDetail'
             ? {
-                applicationId: drawer.record.applicationId,
-                appId: drawer.record.applicationNo,
-                citizenName: drawer.record.applicantName,
-                submittedDate: formatDate(drawer.record.applicationDate),
-                serviceName: locale === 'mr' && drawer.record.serviceNameLocal
-                  ? drawer.record.serviceNameLocal
-                  : drawer.record.serviceName,
-                departmentName: locale === 'mr' && drawer.record.departmentNameLocal
-                  ? drawer.record.departmentNameLocal
-                  : drawer.record.departmentName,
-                applicationStatus: drawer.record.currentStatus || 'Pending',
-              }
+              applicationId: drawer.record.applicationId,
+              appId: drawer.record.applicationNo,
+              citizenName: drawer.record.applicantName,
+              submittedDate: formatDate(drawer.record.applicationDate),
+              serviceName: locale === 'mr' && drawer.record.serviceNameLocal
+                ? drawer.record.serviceNameLocal
+                : drawer.record.serviceName,
+              departmentName: locale === 'mr' && drawer.record.departmentNameLocal
+                ? drawer.record.departmentNameLocal
+                : drawer.record.departmentName,
+              applicationStatus: drawer.record.currentStatus || 'Pending',
+            }
             : null
         }
         data={drawer?.mode === 'fullDetail' ? drawer.data : null}
@@ -1092,19 +1091,19 @@ export default function RtsApplicationDashboard({
         record={
           drawer?.mode === 'process'
             ? {
-                applicationId: drawer.record.applicationId,
-                appId: drawer.record.applicationNo,
-                citizenName: drawer.record.applicantName,
-                submittedDate: formatDate(drawer.record.applicationDate),
-                slaLimit: drawer.record.expectedSlaDays,
-                serviceName: locale === 'mr' && drawer.record.serviceNameLocal
-                  ? drawer.record.serviceNameLocal
-                  : drawer.record.serviceName,
-                departmentName: locale === 'mr' && drawer.record.departmentNameLocal
-                  ? drawer.record.departmentNameLocal
-                  : drawer.record.departmentName,
-                applicationStatus: drawer.record.currentStatus || 'Pending',
-              }
+              applicationId: drawer.record.applicationId,
+              appId: drawer.record.applicationNo,
+              citizenName: drawer.record.applicantName,
+              submittedDate: formatDate(drawer.record.applicationDate),
+              slaLimit: drawer.record.expectedSlaDays,
+              serviceName: locale === 'mr' && drawer.record.serviceNameLocal
+                ? drawer.record.serviceNameLocal
+                : drawer.record.serviceName,
+              departmentName: locale === 'mr' && drawer.record.departmentNameLocal
+                ? drawer.record.departmentNameLocal
+                : drawer.record.departmentName,
+              applicationStatus: drawer.record.currentStatus || 'Pending',
+            }
             : null
         }
         data={drawer?.mode === 'process' ? drawer.data : null}

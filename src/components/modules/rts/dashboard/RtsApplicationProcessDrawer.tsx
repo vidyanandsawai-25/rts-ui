@@ -210,20 +210,20 @@ function createFieldUpdatePayload(
 const ACTIONS: Array<{
   key: 'canVerifyDocument' | 'canApprove' | 'canReject' | 'canReturn' | 'canPay';
   labelKey:
-    | 'verifyDocuments'
-    | 'approveApplication'
-    | 'rejectApplication'
-    | 'revertToCitizen'
-    | 'recordPayment';
+  | 'verifyDocuments'
+  | 'approveApplication'
+  | 'rejectApplication'
+  | 'revertToCitizen'
+  | 'recordPayment';
   icon: typeof Shield;
   variant: ButtonVariant;
 }> = [
-  { key: 'canVerifyDocument', labelKey: 'verifyDocuments', icon: CheckCircle2, variant: 'primary' },
-  { key: 'canApprove', labelKey: 'approveApplication', icon: Check, variant: 'success' },
-  { key: 'canReject', labelKey: 'rejectApplication', icon: XCircle, variant: 'danger' },
-  { key: 'canReturn', labelKey: 'revertToCitizen', icon: RotateCcw, variant: 'secondary' },
-  { key: 'canPay', labelKey: 'recordPayment', icon: IndianRupee, variant: 'primary' },
-];
+    { key: 'canVerifyDocument', labelKey: 'verifyDocuments', icon: CheckCircle2, variant: 'primary' },
+    { key: 'canApprove', labelKey: 'approveApplication', icon: Check, variant: 'success' },
+    { key: 'canReject', labelKey: 'rejectApplication', icon: XCircle, variant: 'danger' },
+    { key: 'canReturn', labelKey: 'revertToCitizen', icon: RotateCcw, variant: 'secondary' },
+    { key: 'canPay', labelKey: 'recordPayment', icon: IndianRupee, variant: 'primary' },
+  ];
 
 export default function RtsApplicationProcessDrawer({
   open,
@@ -365,7 +365,7 @@ export default function RtsApplicationProcessDrawer({
   const canManageCertificate = hasOfficerAccess && Boolean(verification?.canIssueCertificate);
   const canRecordPaymentFromStatusCard = Boolean(
     hasOutstandingPayment && !isPaymentPendingClearance &&
-      verification?.canPay && hasOfficerAccess
+    verification?.canPay && hasOfficerAccess
   );
   // Certificates are issued only after a fee-based service reports SUCCESS.
   // A no-fee service has no transaction to wait for.
@@ -385,13 +385,13 @@ export default function RtsApplicationProcessDrawer({
   const availableActions =
     verification && hasOfficerAccess
       ? ACTIONS.filter((action) => {
-          if (action.key === 'canPay') {
-            // Payment is rendered from the payment status card so it always
-            // reflects the outstanding amount and the CanPay permission.
-            return false;
-          }
-          return Boolean(verification[action.key]);
-        })
+        if (action.key === 'canPay') {
+          // Payment is rendered from the payment status card so it always
+          // reflects the outstanding amount and the CanPay permission.
+          return false;
+        }
+        return Boolean(verification[action.key]);
+      })
       : [];
 
   const hasRemarkAction =
@@ -474,7 +474,7 @@ export default function RtsApplicationProcessDrawer({
             setStageDocsCount(res.data.length);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [open, applicationId]);
 
@@ -658,13 +658,13 @@ export default function RtsApplicationProcessDrawer({
 
       toast.success(
         result.message ||
-          (actionKey === 'canVerifyDocument'
-            ? t('documentsVerified')
-            : actionKey === 'canApprove'
-              ? t('applicationSentForApproval')
-              : actionKey === 'canReject'
-                ? t('rejectApplication')
-                : t('revertApplication'))
+        (actionKey === 'canVerifyDocument'
+          ? t('documentsVerified')
+          : actionKey === 'canApprove'
+            ? t('applicationSentForApproval')
+            : actionKey === 'canReject'
+              ? t('rejectApplication')
+              : t('revertApplication'))
       );
       setOfficerRemark('');
       // The returned application status alone does not tell us whether the
@@ -742,10 +742,10 @@ export default function RtsApplicationProcessDrawer({
 
                   const actionLabel =
                     action.key === 'canApprove'
-                        ? verification?.isFinalStage
-                          ? 'अंतिम मंजूर करा (Approve)'
-                          : 'पुढील टप्प्यावर पाठवा (Forward)'
-                        : t(action.labelKey);
+                      ? verification?.isFinalStage
+                        ? 'अंतिम मंजूर करा (Approve)'
+                        : 'पुढील टप्प्यावर पाठवा (Forward)'
+                      : t(action.labelKey);
 
                   return (
                     <Button
@@ -770,7 +770,7 @@ export default function RtsApplicationProcessDrawer({
                               ? t('verificationUnavailableWhileReverted')
                               : isBlockedByPreApprovalPayment
                                 ? paymentWorkflowBlockMessage
-                              : undefined
+                                : undefined
                       }
                       onClick={() => {
                         if (action.key === 'canPay') {
@@ -888,17 +888,17 @@ export default function RtsApplicationProcessDrawer({
                   (verification?.stageOrder && verification.stageOrder > 1) ||
                   (data?.stages && (data.stages.completedStages ?? 0) > 0)
                 ) && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="secondary"
-                    icon={FileText}
-                    onClick={() => setIsNoteSheetOpen(true)}
-                    className="rounded-lg px-3 text-xs font-bold text-blue-800 border-blue-300 bg-blue-50 hover:bg-blue-100"
-                  >
-                    टिप्पणी पहा (Note Sheet)
-                  </Button>
-                )}
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="secondary"
+                      icon={FileText}
+                      onClick={() => setIsNoteSheetOpen(true)}
+                      className="rounded-lg px-3 text-xs font-bold text-blue-800 border-blue-300 bg-blue-50 hover:bg-blue-100"
+                    >
+                      टिप्पणी पहा (Note Sheet)
+                    </Button>
+                  )}
 
                 {/* Receipt is available only after the payment is successfully settled. */}
                 {isReceiptAvailable && (
@@ -1136,9 +1136,9 @@ export default function RtsApplicationProcessDrawer({
                             const isCameraCapture = metadata.source === 'camera';
                             const capturedAt = isCameraCapture
                               ? new Intl.DateTimeFormat(
-                                  locale === 'mr' ? 'mr-IN' : locale === 'hi' ? 'hi-IN' : 'en-IN',
-                                  { dateStyle: 'medium', timeStyle: 'short' }
-                                ).format(new Date(metadata.capturedAt))
+                                locale === 'mr' ? 'mr-IN' : locale === 'hi' ? 'hi-IN' : 'en-IN',
+                                { dateStyle: 'medium', timeStyle: 'short' }
+                              ).format(new Date(metadata.capturedAt))
                               : null;
 
                             return (
@@ -1168,8 +1168,8 @@ export default function RtsApplicationProcessDrawer({
                                     {metadata.accuracy == null
                                       ? '—'
                                       : t('meters', {
-                                          count: numberFormatter.format(Math.round(metadata.accuracy)),
-                                        })}
+                                        count: numberFormatter.format(Math.round(metadata.accuracy)),
+                                      })}
                                   </div>
                                   <div>
                                     <span className="font-semibold text-emerald-700">
@@ -1283,8 +1283,8 @@ export default function RtsApplicationProcessDrawer({
                       ) : null)}
 
                     <Card padding='sm' variant="elevated"
-                      className="rounded-lg border border-slate-200 bg-white"
-                     >
+                      className="rounded-xl border border-slate-200 bg-white"
+                    >
                       <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-3">
                         {/* <Shield className="h-4 w-4 text-blue-600" /> */}
                         <GitCommit className="size-5 text-blue-600 shrink-0" />
@@ -1316,10 +1316,10 @@ export default function RtsApplicationProcessDrawer({
                       )}
                     </Card>
 
-                    
+
 
                     {showRemarks ? (
-                      <Card padding="sm" variant="elevated" 
+                      <Card padding="sm" variant="elevated"
                         className="rounded-xl border border-blue-200 bg-white"
                       >
                         <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-3">
@@ -1370,7 +1370,7 @@ export default function RtsApplicationProcessDrawer({
 
                 <Card
                   padding='sm' variant="elevated"
-                  className="min-w-0 rounded-md border border-slate-200 bg-white xl:flex xl:h-full xl:min-h-0 xl:self-stretch xl:flex-col"
+                  className="min-w-0 rounded-xl border border-slate-200 bg-white xl:flex xl:h-full xl:min-h-0 xl:self-stretch xl:flex-col"
                 >
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                     <div className="flex items-center gap-2">
@@ -1597,9 +1597,9 @@ export default function RtsApplicationProcessDrawer({
                                                     href={
                                                       mapLocation
                                                         ? buildGoogleMapsLocationUrl(
-                                                            mapLocation.latitude,
-                                                            mapLocation.longitude
-                                                          ) ?? mapUrl
+                                                          mapLocation.latitude,
+                                                          mapLocation.longitude
+                                                        ) ?? mapUrl
                                                         : mapUrl
                                                     }
                                                     target="_blank"

@@ -33,7 +33,9 @@ export interface ModalProps {
   footer?: React.ReactNode;
   maxWidth?: ModalWidth;
   contentClassName?: string;
+  headerClassName?: string;
   bodyClassName?: string;
+  footerClassName?: string;
 }
 
 /* =========================
@@ -53,7 +55,9 @@ export function Modal({
   footer,
   maxWidth = "lg",
   contentClassName,
+  headerClassName,
   bodyClassName,
+  footerClassName,
 }: ModalProps): React.ReactElement | null {
   const t = useTranslations("common");
   const modalRef = useRef<HTMLDivElement>(null);
@@ -144,7 +148,7 @@ export function Modal({
         `}
       >
         {/* ---------- HEADER ---------- */}
-        <div className="flex items-start justify-between px-6 py-4 border-b border-gray-100 bg-white shrink-0 gap-4">
+        <div className={`flex items-start justify-between px-6 py-4 border-b border-gray-100 bg-white shrink-0 gap-4 ${headerClassName || ""}`}>
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-3">
               <h2
@@ -182,7 +186,7 @@ export function Modal({
 
         {/* ---------- FOOTER ---------- */}
         {footer && (
-          <div className="shrink-0 px-6 py-4 bg-white border-t border-gray-100 flex justify-end gap-3">
+          <div className={`shrink-0 px-6 py-4 bg-white border-t border-gray-100 flex justify-end gap-3 ${footerClassName || ""}`}>
             {footer}
           </div>
         )}
