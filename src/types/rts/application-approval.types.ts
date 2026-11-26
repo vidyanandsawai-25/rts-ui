@@ -247,6 +247,18 @@ export interface RtsStageDocumentItem {
   uploadedByUserName?: string | null;
   uploadedByFullName?: string | null;
   uploadedDate?: string | null;
+  /** Optional evidence metadata. The current endpoint may omit these fields;
+   * the UI keeps a compatible all-documents view until the stage-evidence
+   * contract is deployed. */
+  approvalFlowStageId?: number | null;
+  stageId?: number | null;
+  stageOrder?: number | null;
+  stageName?: string | null;
+  evidenceType?: 'InspectionDocument' | 'SitePhoto' | string | null;
+  caption?: string | null;
+  capturedAt?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface RtsApplicationApprovalFieldValuePayload {
